@@ -1,19 +1,38 @@
 'use client'
 
 import { useEffect, useRef, type ReactNode } from 'react'
+import { nextTrapIndex } from './focus'
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 export type ModalProps = { open: boolean; onClose: () => void; title: string; children: ReactNode }
 
 export function Modal({ open, onClose, title, children }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null)
 
+  const onCloseRef = useRef(onClose)
+  useEffect(() => { onCloseRef.current = onClose })
+
   useEffect(() => {
     if (!open) return
-    ref.current?.focus()
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    const previous = document.activeElement as HTMLElement | null
+    const dialog = ref.current
+    dialog?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { onCloseRef.current(); return }
+      if (e.key !== 'Tab' || !dialog) return
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE))
+      const idx = nextTrapIndex(items.length, items.indexOf(document.activeElement as HTMLElement), e.shiftKey)
+      if (idx === null) return
+      e.preventDefault()
+      if (idx === -1) dialog.focus(); else items[idx].focus()
+    }
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      previous?.focus?.()
+    }
+  }, [open])
 
   if (!open) return null
   return (

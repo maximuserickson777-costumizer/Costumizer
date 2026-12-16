@@ -11,9 +11,10 @@ type Props = {
   mode: 'login' | 'signup'
   action: (prev: AuthState, formData: FormData) => Promise<AuthState>
   next?: string
+  notice?: string
 }
 
-export function AuthForm({ mode, action, next }: Props) {
+export function AuthForm({ mode, action, next, notice }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined)
   const login = mode === 'login'
   return (
@@ -27,6 +28,7 @@ export function AuthForm({ mode, action, next }: Props) {
           {!login && <Input label="Display name" name="display_name" autoComplete="nickname" />}
           <Input label="Email" name="email" type="email" required autoComplete="email" />
           <Input label="Password" name="password" type="password" required minLength={login ? undefined : 8} autoComplete={login ? 'current-password' : 'new-password'} />
+          {notice && !state && <p role="alert" className="rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-700">{notice}</p>}
           {state?.error && <p role="alert" className="rounded-2xl bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
           {state?.message && <p role="status" className="rounded-2xl bg-mint/30 px-3 py-2 text-sm">{state.message}</p>}
           <Button type="submit" disabled={pending}>{pending ? 'One sec…' : login ? 'Log in' : 'Create account'}</Button>
