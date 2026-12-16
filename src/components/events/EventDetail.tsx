@@ -14,6 +14,7 @@ import { getProfile } from '@/lib/data/profile'
 import { coverUrl } from '@/lib/data/storage'
 import { eventCountdownLabel, eventReadiness, formatEventDates } from '@/lib/domain/events'
 import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
+import { safeHref } from '@/lib/safe-href'
 import { createClient } from '@/lib/supabase/client'
 import { AssignCosplays } from './AssignCosplays'
 import { EventForm } from './EventForm'
@@ -113,7 +114,7 @@ export function EventDetail({ id }: { id: string }) {
             <h1 className="font-display break-words text-3xl font-semibold">{event.name}</h1>
             <p className="text-ink/70">📅 {formatEventDates(event.start_date, event.end_date)}</p>
             {event.location && <p className="text-ink/70">📍 {event.location}</p>}
-            {event.url && <a href={event.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">🔗 Event website</a>}
+            {safeHref(event.url) && <a href={safeHref(event.url)!} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">🔗 Event website</a>}
           </div>
           <span className="rounded-full bg-butter/70 px-4 py-1.5 font-display text-lg font-semibold">{eventCountdownLabel(event.start_date, event.end_date)}</span>
         </div>

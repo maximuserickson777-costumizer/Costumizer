@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-img-element */
 import { ExternalLink, Pencil, Trash2 } from 'lucide-react'
+import { safeHref } from '@/lib/safe-href'
 import { formatMoney, itemCost, nextItemStatus } from '@/lib/domain/progress'
 import { ITEM_CATEGORIES, ITEM_STATUS_LABELS, type Item, type ItemMode } from '@/lib/domain/types'
 import { ModeToggle } from './ModeToggle'
@@ -43,8 +44,8 @@ export function ItemRow({ item, currency, onPatch, onEdit, onDelete }: ItemRowPr
         <span aria-hidden="true">{STATUS_ICON[item.status]}</span> {label}
       </button>
       <div className="flex items-center gap-1">
-        {item.url && (
-          <a href={item.url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.name} link`} className="rounded-full p-2 hover:bg-lilac/20 focus-visible:outline-2 focus-visible:outline-ink">
+        {safeHref(item.url) && (
+          <a href={safeHref(item.url)!} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.name} link`} className="rounded-full p-2 hover:bg-lilac/20 focus-visible:outline-2 focus-visible:outline-ink">
             <ExternalLink size={16} aria-hidden />
           </a>
         )}

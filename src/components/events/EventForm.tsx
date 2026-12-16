@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { createEvent, updateEvent, type EventInput } from '@/lib/data/events'
 import type { ConEvent } from '@/lib/domain/types'
+import { safeHref } from '@/lib/safe-href'
 import { createClient } from '@/lib/supabase/client'
 
 const area = 'rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30'
@@ -24,9 +25,11 @@ export function EventForm({ event, onSaved, onCancel }: { event?: ConEvent; onSa
     if (!name.trim()) return setError('Give your event a name 🎪')
     if (!start) return setError('Pick a start date 📅')
     if (end && end < start) return setError('The end date can’t be before the start date ⏳')
+    const cleanUrl = url.trim() ? safeHref(url) : null
+    if (url.trim() && !cleanUrl) return setError('That website link needs to start with http:// or https:// 🔗')
     const input: EventInput = {
       name: name.trim(), location: location.trim() || null, start_date: start,
-      end_date: end || null, url: url.trim() || null, notes: notes.trim() || null,
+      end_date: end || null, url: cleanUrl, notes: notes.trim() || null,
     }
     setSaving(true); setError(null)
     try {
