@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 🧵✨ Cosplanner
 
-## Getting Started
+A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, add a cover picture, list the **items** you need to buy or make, tick off **tasks**, watch your budget and progress, log time, and assign costumes to upcoming **events**. Finishing things earns XP, levels, badges and confetti. 🎉
 
-First, run the development server:
+## What's inside
+
+- **Stack:** Next.js 16 (App Router) · React 19 · Tailwind CSS 4 · Supabase (Postgres, Auth, Storage) · Vitest
+- **Folder map**
+  - `src/app` – pages and routes (`/`, `/login`, `/signup`, `/dashboard`, `/cosplays`, `/cosplays/new`, `/cosplays/[id]`, `/events`, `/events/[id]`, `/settings`, `/api/price`, `/auth/callback`)
+  - `src/components` – UI (cosplay, events, fun/confetti, shared ui)
+  - `src/lib/domain` – **pure logic** (progress, sort/filter, events readiness, XP/levels/badges). No framework or database code, so a future iOS/Android app can reuse it.
+  - `src/lib/data` – Supabase queries/mutations
+  - `src/lib/price` – link price fetcher (safe-URL checks, page fetch, price extraction)
+  - `src/lib/supabase` – browser/server clients and auth route protection
+  - `supabase/migrations` – SQL to paste into the Supabase SQL Editor
+
+## Prerequisites
+
+- Node 20+ (developed on Node 24) and npm
+- A free [Supabase](https://supabase.com) project
+
+## 1. Set up Supabase
+
+1. Create (or open) your Supabase project.
+2. **SQL Editor** → run these files, in order, by pasting their contents (each is safe to re-run):
+   1. `supabase/migrations/0001_schema.sql`
+   2. `supabase/migrations/0002_storage.sql`
+   3. `supabase/migrations/0003_user_stats.sql`
+3. **Authentication → Sign In / Providers → Email** → turn **off** "Confirm email" (for testing, so sign-ups log in immediately).
+4. **Authentication → URL Configuration**
+   - Site URL: `http://localhost:3000`
+   - Redirect URLs: add `http://localhost:3000/auth/callback`
+5. **Project Settings → API keys** → copy the **Project URL** and the **publishable (anon) key**.
+
+> ⚠️ Never put the secret / `service_role` key in this app. Only the URL and publishable key are needed; row-level security protects each user's data.
+
+## 2. Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local     # on Windows PowerShell: copy .env.example .env.local
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Edit `.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-ref.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run dev      # http://localhost:3000
+npm test         # unit tests
+npm run lint
+npm run build    # production build check
+```
 
-## Learn More
+## 3. Manual test walkthrough
 
-To learn more about Next.js, take a look at the following resources:
+1. **Accounts & isolation** – Sign up at `/signup`. Open a second browser (or incognito) and sign up a second account. Data you create in one must never appear in the other.
+2. **Create a cosplay** – `/cosplays/new`: name, character, series, budget, and a cover image.
+3. **Cards / Bubbles** – On `/cosplays`, toggle between Cards (full names + pictures) and Bubbles (small circles; hover shows the cosplay name).
+4. **Tabs, sort, filters** – Try the status tabs (in progress, completed, archived, favourites), sorting (progress, time spent, budget, …) and filters.
+5. **Items** – Add items. Flip the **Buy / Make** toggle back and forth (status is kept). Cycle an item's status and watch progress update; completing things fires confetti.
+6. **Price from a link** – Paste a product link and fetch the price. Etsy/Shopify-style pages usually work. Amazon often blocks fetching, so type the price manually. If the page's currency differs from yours you'll see a mismatch message.
+7. **Tasks** – Add maintenance/wear-day tasks and tick them. They are a checklist only and **do not change progress**.
+8. **Timer** – Start the timer, reload the page (it keeps running), stop it. Also add a manual time log.
+9. **Dates** – Press **Start** and **Mark complete** to stamp the start/end dates.
+10. **Favourite / archive** – Toggle both and confirm the tabs update.
+11. **Events** – `/events`: create an event, assign cosplays to it, check the readiness summary on the event page, and filter the cosplay list by event. Assigned cosplays stay in the master list.
+12. **Dashboard** – `/dashboard`: level, XP, badges and recent activity should reflect what you did.
+13. **Settings** – `/settings`: change your currency and confirm budgets/prices display accordingly.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Known limits
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Amazon (and some other shops) often block automated price fetching – enter the price by hand.
+- Cover images are publicly viewable by anyone who has the exact URL.
+- Email confirmation is off for testing; turn it on before sharing widely.
+- No social features yet (sharing, following, etc.).
+- Data lives in your Supabase cloud project, not on your machine.
