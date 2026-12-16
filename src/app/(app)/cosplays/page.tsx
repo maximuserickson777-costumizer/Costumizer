@@ -1,0 +1,108 @@
+'use client'
+
+import Link from 'next/link'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CosplayGrid, type ViewMode } from '@/components/cosplay/CosplayGrid'
+import { ListControls } from '@/components/cosplay/ListControls'
+import { Button } from '@/components/ui/Button'
+import { useToast } from '@/components/ui/Toast'
+import { listCosplaySummaries, updateCosplay } from '@/lib/data/cosplays'
+import { listEvents } from '@/lib/data/events'
+import { getProfile } from '@/lib/data/profile'
+import {
+  DEFAULT_FILTERS, defaultDirection, filterCosplays, sortCosplays,
+  type ListFilters, type SortDir, type SortKey,
+} from '@/lib/domain/sort-filter'
+import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
+import { createClient } from '@/lib/supabase/client'
+
+const VIEW_KEY = 'cosplanner.view'
+
+export default function CosplaysPage() {
+  const sb = useMemo(() => createClient(), [])
+  const { toast } = useToast()
+  const [cosplays, setCosplays] = useState<CosplaySummary[] | null>(null)
+  const [events, setEvents] = useState<ConEvent[]>([])
+  const [currency, setCurrency] = useState('USD')
+  const [error, setError] = useState<string | null>(null)
+  const [filters, setFilters] = useState<ListFilters>(DEFAULT_FILTERS)
+  const [sort, setSort] = useState<SortKey>('updated')
+  const [dir, setDir] = useState<SortDir>(defaultDirection('updated'))
+  const [view, setView] = useState<ViewMode>('cards')
+
+  useEffect(() => {
+    const saved = localStorage.getItem(VIEW_KEY)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (saved === 'cards' || saved === 'bubbles') setView(saved)
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        const [list, profile, evs] = await Promise.all([
+          listCosplaySummaries(sb),
+          getProfile(sb),
+          listEvents(sb).catch(() => [] as ConEvent[]),
+        ])
+        if (cancelled) return
+        setCosplays(list)
+        setCurrency(profile.currency)
+        setEvents(evs)
+      } catch {
+        if (!cancelled) setError("We couldn't load your cosplays. The database might not be set up yet — check that the migrations have been run, then refresh. 🧵")
+      }
+    })()
+    return () => { cancelled = true }
+  }, [sb])
+
+  const changeView = useCallback((v: ViewMode) => {
+    setView(v)
+    try { localStorage.setItem(VIEW_KEY, v) } catch { /* private mode */ }
+  }, [])
+
+  const toggleFavourite = useCallback(async (c: CosplaySummary) => {
+    const next = !c.is_favourite
+    const apply = (val: boolean) => setCosplays((prev) => prev?.map((x) => (x.id === c.id ? { ...x, is_favourite: val } : x)) ?? prev)
+    apply(next)
+    try {
+      await updateCosplay(sb, c.id, { is_favourite: next })
+    } catch {
+      apply(!next)
+      toast({ title: "Couldn't update that favourite", emoji: '🙈' })
+    }
+  }, [sb, toast])
+
+  const visible = useMemo(
+    () => (cosplays ? sortCosplays(filterCosplays(cosplays, filters), sort, dir) : []),
+    [cosplays, filters, sort, dir],
+  )
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl">My cosplays 👗</h1>
+        <Link href="/cosplays/new"><Button>＋ New cosplay</Button></Link>
+      </div>
+      {error ? (
+        <div role="alert" className="sticker !transform-none p-6 text-center">
+          <p className="text-4xl" aria-hidden="true">😿</p>
+          <p className="mt-2">{error}</p>
+        </div>
+      ) : cosplays === null ? (
+        <p role="status" className="text-center text-lg">Loading your wardrobe… 🪄</p>
+      ) : (
+        <>
+          {cosplays.length > 0 && (
+            <ListControls
+              cosplays={cosplays} events={events} filters={filters} onFilters={setFilters}
+              sort={sort} dir={dir} onSort={(k, d) => { setSort(k); setDir(d) }}
+              view={view} onView={changeView}
+            />
+          )}
+          <CosplayGrid cosplays={visible} view={view} sb={sb} currency={currency} onToggleFavourite={toggleFavourite} hasAny={cosplays.length > 0} />
+        </>
+      )}
+    </div>
+  )
+}
