@@ -7,22 +7,34 @@ import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
 import { createCosplay, updateCosplay } from '@/lib/data/cosplays'
+import type { Cosplay } from '@/lib/domain/types'
 import { uploadCover } from '@/lib/data/storage'
 import { createClient } from '@/lib/supabase/client'
 import { CoverUpload } from './CoverUpload'
 
 export const ACCENT_COLORS = ['#ff8fc7', '#b8a4ff', '#8fe3c8', '#8fd3ff', '#ffe08f', '#ffb38f']
 
-export function CosplayForm({ currency }: { currency: string }) {
+export type CosplayFormProps = {
+  currency: string
+  /** Edit mode: prefill from this cosplay, save in place, and allow editing start/finish dates. */
+  cosplay?: Cosplay
+  onSaved?: (c: Cosplay) => void
+  onCancel?: () => void
+}
+
+export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFormProps) {
+  const editing = !!cosplay
   const router = useRouter()
   const { toast } = useToast()
-  const [name, setName] = useState('')
-  const [series, setSeries] = useState('')
-  const [variant, setVariant] = useState('')
-  const [budget, setBudget] = useState('')
-  const [deadline, setDeadline] = useState('')
-  const [color, setColor] = useState(ACCENT_COLORS[0])
-  const [notes, setNotes] = useState('')
+  const [name, setName] = useState(cosplay?.character_name ?? '')
+  const [series, setSeries] = useState(cosplay?.series ?? '')
+  const [variant, setVariant] = useState(cosplay?.variant ?? '')
+  const [budget, setBudget] = useState(cosplay?.budget != null ? String(cosplay.budget) : '')
+  const [deadline, setDeadline] = useState(cosplay?.deadline ?? '')
+  const [startedAt, setStartedAt] = useState(cosplay?.started_at ?? '')
+  const [finishedAt, setFinishedAt] = useState(cosplay?.finished_at ?? '')
+  const [color, setColor] = useState(cosplay?.color ?? ACCENT_COLORS[0])
+  const [notes, setNotes] = useState(cosplay?.notes ?? '')
   const [cover, setCover] = useState<File | null>(null)
   const [nameError, setNameError] = useState<string | undefined>()
   const [saving, setSaving] = useState(false)
@@ -38,7 +50,7 @@ export function CosplayForm({ currency }: { currency: string }) {
       const sb = createClient()
       const budgetNum = budget.trim() === '' ? null : Number(budget)
       if (budgetNum !== null && (!Number.isFinite(budgetNum) || budgetNum < 0)) throw new Error('Budget should be a positive number 💰')
-      const created = await createCosplay(sb, {
+      const input = {
         character_name: name.trim(),
         series: series.trim() || null,
         variant: variant.trim() || null,
@@ -46,7 +58,15 @@ export function CosplayForm({ currency }: { currency: string }) {
         budget: budgetNum,
         deadline: deadline || null,
         color,
-      })
+      }
+      if (cosplay) {
+        const saved = await updateCosplay(sb, cosplay.id, { ...input, started_at: startedAt || null, finished_at: finishedAt || null })
+        toast({ title: 'Saved!', emoji: '💾' })
+        onSaved?.(saved)
+        setSaving(false)
+        return
+      }
+      const created = await createCosplay(sb, input)
       if (cover) {
         try {
           const path = await uploadCover(sb, created.user_id, created.id, cover)
@@ -72,6 +92,8 @@ export function CosplayForm({ currency }: { currency: string }) {
           <Input label="Variant" value={variant} onChange={(e) => setVariant(e.target.value)} placeholder="Super S, casual, …" />
           <Input label={`Budget (${currency})`} type="number" inputMode="decimal" min="0" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} />
           <Input label="Deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          {editing && <Input label="Started on" type="date" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} />}
+          {editing && <Input label="Finished on" type="date" value={finishedAt} onChange={(e) => setFinishedAt(e.target.value)} />}
         </div>
         <fieldset>
           <legend className="mb-1 text-sm font-semibold">Accent color</legend>
@@ -96,11 +118,11 @@ export function CosplayForm({ currency }: { currency: string }) {
             className="rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30"
           />
         </div>
-        <CoverUpload file={cover} onChange={setCover} name={name} />
+        {!editing && <CoverUpload file={cover} onChange={setCover} name={name} />}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-3">
-          <Button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Create cosplay ✨'}</Button>
-          <Button variant="ghost" onClick={() => router.push('/cosplays')} disabled={saving}>Cancel</Button>
+          <Button type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes 💾' : 'Create cosplay ✨'}</Button>
+          <Button variant="ghost" onClick={() => (onCancel ? onCancel() : router.push('/cosplays'))} disabled={saving}>Cancel</Button>
         </div>
       </form>
     </Card>

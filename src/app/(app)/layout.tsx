@@ -8,6 +8,7 @@ import { computeXp, levelFor } from '@/lib/domain/gamification'
 import { signOut } from '../(auth)/actions'
 import { ToastProvider } from '@/components/ui/Toast'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { CelebrationProvider } from '@/components/fun/CelebrationProvider'
 
 const NAV = [
   { href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
@@ -23,6 +24,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <ToastProvider>
+      <CelebrationProvider initialStats={stats}>
       <header className="sticky top-0 z-40 border-b-2 border-ink/10 bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
           <Link href="/dashboard" className="font-display text-xl font-bold">Cosplanner ✨</Link>
@@ -54,6 +56,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </Link>
         ))}
       </nav>
+      </CelebrationProvider>
     </ToastProvider>
   )
 }

@@ -1,0 +1,45 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Item, ItemCategory, ItemMode } from '@/lib/domain/types'
+import { itemStatusPatch } from './detail-helpers'
+
+export type ItemInput = {
+  cosplay_id: string
+  name: string
+  mode: ItemMode
+  category: ItemCategory
+  url: string | null
+  store: string | null
+  image_url: string | null
+  price: number | null
+  quantity: number
+  notes: string | null
+}
+
+export type ItemPatch = Partial<Omit<ItemInput, 'cosplay_id'> & Pick<Item, 'status'>>
+
+export async function listItems(sb: SupabaseClient, cosplayId: string): Promise<Item[]> {
+  const { data, error } = await sb.from('items').select('*').eq('cosplay_id', cosplayId).order('created_at', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as Item[]
+}
+
+export async function createItem(sb: SupabaseClient, input: ItemInput): Promise<Item> {
+  const { data: { user } } = await sb.auth.getUser()
+  if (!user) throw new Error('Not signed in')
+  const { data, error } = await sb.from('items').insert({ ...input, user_id: user.id }).select().single()
+  if (error) throw error
+  return data as Item
+}
+
+/** Setting `status` also sets/clears `done_at`. */
+export async function updateItem(sb: SupabaseClient, id: string, patch: ItemPatch): Promise<Item> {
+  const body = patch.status ? { ...patch, ...itemStatusPatch(patch.status) } : patch
+  const { data, error } = await sb.from('items').update(body).eq('id', id).select().single()
+  if (error) throw error
+  return data as Item
+}
+
+export async function deleteItem(sb: SupabaseClient, id: string): Promise<void> {
+  const { error } = await sb.from('items').delete().eq('id', id)
+  if (error) throw error
+}
