@@ -11,9 +11,10 @@ export type PriceResult =
     }
 
 export function parsePriceString(s: string): number | null {
-  const m = String(s ?? '').match(/\d[\d.,\s]*/)
+  // Digits with optional single-space thousands groups ("1 299,00"), stopping at any other gap.
+  const m = String(s ?? '').match(/\d+(?:[ \u00a0]\d{3}(?![\d]))*(?:[.,]\d+)*(?:[.,]\d+)*/)
   if (!m) return null
-  let t = m[0].replace(/\s/g, '').replace(/[.,]+$/, '')
+  let t = m[0].replace(/[\s\u00a0]/g, '').replace(/[.,]+$/, '')
   const lastDot = t.lastIndexOf('.')
   const lastComma = t.lastIndexOf(',')
   if (lastDot >= 0 && lastComma >= 0) {
@@ -71,7 +72,11 @@ function collectNodes(v: unknown, out: Json[]) {
 
 function num(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? v : null
-  if (typeof v === 'string') return parsePriceString(v)
+  if (typeof v === 'string') {
+    const t = v.trim()
+    // Machine format (JSON-LD / meta): "1.299" is 1.299, not 1299.
+    return /^\d+(\.\d+)?$/.test(t) ? Number(t) : parsePriceString(t)
+  }
   return null
 }
 

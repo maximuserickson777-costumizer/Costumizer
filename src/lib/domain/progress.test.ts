@@ -16,7 +16,7 @@ const items = [
 describe('progress helpers', () => {
   it('itemCost', () => {
     expect(itemCost({ price: null, quantity: 2, status: 'done' })).toBe(0)
-    expect(itemCost({ price: 4.5, quantity: null as any, status: 'done' })).toBe(4.5)
+    expect(itemCost({ price: 4.5, quantity: null as unknown as number, status: 'done' })).toBe(4.5)
   })
   it('spent and estimatedTotal', () => {
     expect(spent(items)).toBe(25)

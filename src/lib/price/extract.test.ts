@@ -8,7 +8,7 @@ const U = 'https://shop.example.com/p/1'
 
 describe('parsePriceString', () => {
   it.each([
-    ['$1,299.99', 1299.99], ['€12,50', 12.5], ['1.299,00 €', 1299], ['CA$ 45', 45], ['free', null], ['', null],
+    ['$1,299.99', 1299.99], ['€12,50', 12.5], ['1.299,00 €', 1299], ['CA$ 45', 45], ['free', null], ['$19.99 10 left', 19.99], ['1 299,00 �', 1299], ['', null],
   ])('%s', (s, n) => expect(parsePriceString(s)).toBe(n))
 })
 
@@ -35,6 +35,13 @@ describe('extractPrice', () => {
     expect(extractPrice(fx('no-price.html'), U)).toMatchObject({ ok: false, reason: 'no_price', title: 'Just A Page' }))
   it('broken json-ld falls back to meta', () =>
     expect(extractPrice(fx('broken-jsonld.html'), U)).toMatchObject({ ok: true, price: 15.4, currency: 'USD' }))
+})
+
+describe('machine-format prices', () => {
+  it('json-ld "1.299" is 1.299', () => {
+    const h = '<script type="application/ld+json">{"@type":"Product","offers":{"price":"1.299","priceCurrency":"USD"}}</script>'
+    expect(extractPrice(h, U)).toMatchObject({ ok: true, price: 1.299 })
+  })
 })
 
 describe('parseShopifyProductJson', () => {

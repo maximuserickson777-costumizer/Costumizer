@@ -1,5 +1,6 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
-import { isIP } from 'node:net'
+import { isIP, type LookupFunction } from 'node:net'
+import { Agent, fetch as undiciFetch } from 'undici'
 import { isPrivateAddress, validateFetchUrl } from './safe-url'
 
 export type FetchPageResult =
@@ -9,6 +10,26 @@ export type FetchPageResult =
 export type FetchPageDeps = {
   fetchFn?: typeof fetch
   lookup?: (host: string, opts: { all: true }) => Promise<{ address: string; family: number }[]>
+}
+
+type LookupFn = NonNullable<FetchPageDeps['lookup']>
+
+/**
+ * A connect-time lookup for undici: resolves the host, rejects if any address is private, and hands
+ * the vetted address to the socket so DNS cannot change between the check and the connection.
+ */
+export function createPinnedLookup(lookup: LookupFn): LookupFunction {
+  return ((host: string, opts: { all?: boolean }, cb: (...args: unknown[]) => void) => {
+    lookup(host, { all: true }).then(
+      (addrs) => {
+        if (!addrs.length || addrs.some((a) => isPrivateAddress(a.address))) {
+          cb(new Error('blocked address'))
+        } else if (opts?.all) cb(null, addrs)
+        else cb(null, addrs[0].address, addrs[0].family)
+      },
+      (err) => cb(err),
+    )
+  }) as LookupFunction
 }
 
 const MAX_BYTES = 3 * 1024 * 1024
@@ -35,8 +56,9 @@ async function readCapped(res: Response): Promise<string> {
 }
 
 export async function fetchPage(url: URL, deps: FetchPageDeps = {}): Promise<FetchPageResult> {
-  const fetchFn = deps.fetchFn ?? fetch
-  const lookup = deps.lookup ?? ((h, o) => dnsLookup(h, o))
+  const lookup: LookupFn = deps.lookup ?? ((h, o) => dnsLookup(h, o))
+  const fetchFn = deps.fetchFn ?? (undiciFetch as unknown as typeof fetch)
+  const dispatcher = deps.fetchFn ? undefined : new Agent({ connect: { lookup: createPinnedLookup(lookup) } })
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
@@ -52,6 +74,7 @@ export async function fetchPage(url: URL, deps: FetchPageDeps = {}): Promise<Fet
       const res = await fetchFn(checked, {
         redirect: 'manual',
         signal: controller.signal,
+        ...(dispatcher ? { dispatcher } : {}),
         headers: { 'User-Agent': UA, 'Accept-Language': 'en-US', Accept: 'text/html,application/xhtml+xml,*/*;q=0.8' },
       })
       if (res.status >= 300 && res.status < 400) {
@@ -77,5 +100,6 @@ export async function fetchPage(url: URL, deps: FetchPageDeps = {}): Promise<Fet
     return { ok: false, reason: 'fetch_failed' }
   } finally {
     clearTimeout(timer)
+    void dispatcher?.close().catch(() => {})
   }
 }

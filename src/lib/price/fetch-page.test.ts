@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fetchPage } from './fetch-page'
+import { fetchPage, createPinnedLookup } from './fetch-page'
 
 const lookupPublic = async () => [{ address: '93.184.216.34', family: 4 }]
 const html = (body: string, init?: ResponseInit) => new Response(body, { status: 200, ...init })
@@ -37,5 +37,20 @@ describe('fetchPage', () => {
     const big = 'a'.repeat(4 * 1024 * 1024)
     const r = await fetchPage(new URL('https://a.example.com/'), { fetchFn: (async () => html(big)) as never, lookup: lookupPublic as never })
     expect(r.ok && r.html.length).toBe(3 * 1024 * 1024)
+  })
+})
+
+describe('createPinnedLookup', () => {
+  const run = (addrs: { address: string; family: number }[], all = false) =>
+    new Promise<{ err: Error | null; res: unknown[] }>((resolve) => {
+      const l = createPinnedLookup((async () => addrs) as never) as unknown as (...a: unknown[]) => void
+      l('x.example.com', { all }, (err: Error | null, ...res: unknown[]) => resolve({ err, res }))
+    })
+  it('rejects when connect-time lookup returns a private address', async () => {
+    expect((await run([{ address: '127.0.0.1', family: 4 }])).err).toBeInstanceOf(Error)
+    expect((await run([{ address: '8.8.8.8', family: 4 }, { address: '10.0.0.1', family: 4 }], true)).err).toBeInstanceOf(Error)
+  })
+  it('returns the vetted address', async () => {
+    expect(await run([{ address: '93.184.216.34', family: 4 }])).toEqual({ err: null, res: ['93.184.216.34', 4] })
   })
 })
