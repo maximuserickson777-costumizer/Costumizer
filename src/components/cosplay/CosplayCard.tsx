@@ -23,7 +23,7 @@ export function FavouriteButton({ cosplay, onToggle, className = '' }: { cosplay
       aria-pressed={cosplay.is_favourite}
       aria-label={`${cosplay.is_favourite ? 'Unfavourite' : 'Favourite'} ${cosplay.character_name}`}
       onClick={() => onToggle(cosplay)}
-      className={`flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-lg shadow transition hover:scale-110 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${className}`}
+      className={`z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-lg shadow transition hover:scale-110 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${className}`}
     >
       <span aria-hidden="true">{cosplay.is_favourite ? '💖' : '🤍'}</span>
     </button>
@@ -57,7 +57,7 @@ export function CosplayCard({ cosplay, coverUrl, onToggleFavourite, currency }: 
               {[cosplay.series, cosplay.variant].filter(Boolean).join(' · ') || 'No series yet'}
             </p>
           </div>
-          <ProgressRing value={pct} size={56} stroke={7} color={accent}>{Math.round(pct)}%</ProgressRing>
+          <ProgressRing value={pct} size={56} stroke={7} color={accent} label={`Progress ${Math.round(pct)}%`}>{Math.round(pct)}%</ProgressRing>
         </div>
         <BudgetBar spent={spent(cosplay.items)} budget={cosplay.budget ?? 0} currency={currency} />
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">

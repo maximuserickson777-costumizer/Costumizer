@@ -15,7 +15,7 @@ export function CosplayBubble({ cosplay, coverUrl }: Omit<CosplayItemProps, 'onT
         aria-label={label}
         className="relative inline-flex rounded-full transition-transform duration-200 hover:scale-110 focus-visible:scale-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ink motion-reduce:transition-none motion-reduce:hover:scale-100"
       >
-        <ProgressRing value={pct} size={88} stroke={6} color={cosplay.color ?? undefined}>
+        <ProgressRing value={pct} size={88} stroke={6} color={cosplay.color ?? undefined} decorative>
           <span className="block h-[72px] w-[72px] overflow-hidden rounded-full">
             <CosplayCover url={coverUrl} name={cosplay.character_name} className="!text-2xl" />
           </span>
