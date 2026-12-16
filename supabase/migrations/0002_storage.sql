@@ -4,8 +4,11 @@ insert into storage.buckets (id, name, public)
 values ('cosplay-covers', 'cosplay-covers', true)
 on conflict (id) do nothing;
 
--- No select policy: the bucket is public so object URLs still serve, but clients cannot list other users' files.
+-- Owner-only select (needed for upsert/remove). The bucket is public so URLs still serve; clients cannot list other users' files.
 drop policy if exists "cosplay covers public read" on storage.objects;
+drop policy if exists "cosplay covers owner select" on storage.objects;
+create policy "cosplay covers owner select" on storage.objects for select to authenticated
+  using (bucket_id = 'cosplay-covers' and (storage.foldername(name))[1] = auth.uid()::text);
 
 drop policy if exists "cosplay covers owner insert" on storage.objects;
 create policy "cosplay covers owner insert" on storage.objects for insert to authenticated

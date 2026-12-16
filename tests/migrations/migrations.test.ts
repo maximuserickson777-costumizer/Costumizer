@@ -142,9 +142,13 @@ describe('row level security', () => {
     await expect(db.query(`insert into storage.objects (bucket_id, name) values ('cosplay-covers', $1)`, [`${A}/evil.png`])).rejects.toThrow()
   })
 
-  it('does not let clients list storage objects', async () => {
+  it('lets a user list only their own folder in storage', async () => {
+    await db.exec('reset role')
+    await db.query(`insert into storage.objects (bucket_id, name) values ('cosplay-covers', $1)`, [`${A}/a.png`])
     await as(B)
-    expect((await db.query(`select * from storage.objects`)).rows).toHaveLength(0)
+    const r = await db.query<{ name: string }>(`select name from storage.objects`)
+    expect(r.rows.length).toBeGreaterThan(0)
+    expect(r.rows.every((o) => o.name.startsWith(`${B}/`))).toBe(true)
     await db.exec('reset role')
   })
 })
