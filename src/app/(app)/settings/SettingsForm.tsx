@@ -16,7 +16,7 @@ export function SettingsForm({ initialName, initialCurrency }: { initialName: st
   const router = useRouter()
   const { toast } = useToast()
   const [name, setName] = useState(initialName)
-  const [currency, setCurrency] = useState(initialCurrency)
+  const [currency, setCurrency] = useState(CURRENCIES.includes(initialCurrency) ? initialCurrency : 'USD')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

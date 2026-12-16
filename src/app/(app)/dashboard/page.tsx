@@ -10,14 +10,16 @@ import { listEvents } from '@/lib/data/events'
 import { getProfile } from '@/lib/data/profile'
 import { getUserStats } from '@/lib/data/stats'
 import { coverUrl } from '@/lib/data/storage'
-import { computeXp, levelFor } from '@/lib/domain/gamification'
+import { computeXp, EMPTY_STATS, levelFor } from '@/lib/domain/gamification'
 import { splitEvents } from '@/lib/domain/events'
 import { formatMinutes, formatMoney, minutesSpent, spent } from '@/lib/domain/progress'
 import { sortCosplays } from '@/lib/domain/sort-filter'
-import type { CosplaySummary } from '@/lib/domain/types'
+import type { CosplaySummary, Profile } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
+
+const FALLBACK_PROFILE: Profile = { id: '', display_name: null, avatar_url: null, currency: 'USD', created_at: null }
 
 const LINES = [
   'Every stitch counts — you’re doing amazing!',
@@ -29,19 +31,22 @@ const LINES = [
 ]
 
 const when = (at: string) => {
-  const d = new Date(at)
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(at)
+  const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(at)
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
 export default async function DashboardPage() {
   const sb = await createClient()
-  const [profile, stats, cosplaysR, eventsR, activityR] = await Promise.all([
-    getProfile(sb),
-    getUserStats(sb),
+  const [profileR, statsR, cosplaysR, eventsR, activityR] = await Promise.all([
+    getProfile(sb).then((v) => ({ v, ok: true }), () => ({ v: { ...FALLBACK_PROFILE }, ok: false })),
+    getUserStats(sb).then((v) => ({ v, ok: true }), () => ({ v: EMPTY_STATS, ok: false })),
     listCosplaySummaries(sb).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: [] as CosplaySummary[] })),
     listEvents(sb).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: [] })),
     getRecentActivity(sb, 8).then((v) => ({ ok: true as const, v }), () => ({ ok: false as const, v: [] })),
   ])
+  const profile = profileR.v
+  const stats = statsR.v
   const cosplays = cosplaysR.v
   const level = levelFor(computeXp(stats))
   const currency = profile.currency || 'USD'
@@ -59,7 +64,7 @@ export default async function DashboardPage() {
     { emoji: '💸', label: 'Total spent', value: formatMoney(totalSpent, currency) },
     { emoji: '⏱️', label: 'Hours logged', value: formatMinutes(minutes) },
   ]
-  const dbDown = !cosplaysR.ok
+  const dbDown = !cosplaysR.ok || !profileR.ok || !statsR.ok
 
   return (
     <div className="flex flex-col gap-8">
@@ -99,6 +104,8 @@ export default async function DashboardPage() {
               </li>
             ))}
           </ul>
+        ) : !eventsR.ok ? (
+          <p className="text-ink/70">Events are unavailable right now. 🙈</p>
         ) : (
           <p className="text-ink/70">No events on the horizon. <Link href="/events" className="font-semibold underline">Plan one!</Link> 🗓️</p>
         )}

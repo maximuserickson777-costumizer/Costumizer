@@ -48,6 +48,7 @@ describe('progress helpers', () => {
   })
   it('formatMoney', () => {
     expect(formatMoney(12.5, 'USD')).toBe('$12.50')
+    expect(formatMoney(5, 'NOPE')).toBe('5.00 NOPE')
   })
   it('nextItemStatus cycles', () => {
     expect(nextItemStatus('todo')).toBe('in_progress')

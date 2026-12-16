@@ -6,11 +6,11 @@ export const dynamic = 'force-dynamic'
 
 export default async function SettingsPage() {
   const sb = await createClient()
-  const profile = await getProfile(sb)
+  const profile = await getProfile(sb).catch(() => null)
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <h1 className="font-display text-3xl font-semibold">Settings ⚙️</h1>
-      <SettingsForm initialName={profile.display_name ?? ''} initialCurrency={profile.currency || 'USD'} />
+      <SettingsForm initialName={profile?.display_name ?? ''} initialCurrency={profile?.currency || 'USD'} />
     </div>
   )
 }

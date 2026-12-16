@@ -60,7 +60,11 @@ export function daysUntil(date: string, now: Date = new Date()): number {
 }
 
 export function formatMoney(amount: number, currency: string): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`
+  }
 }
 
 export function nextItemStatus(s: ItemStatus): ItemStatus {
