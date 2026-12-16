@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { applyPriceResult, type PriceResponse } from '@/lib/data/detail-helpers'
 import type { ItemInput } from '@/lib/data/items'
+import { safeHref } from '@/lib/safe-href'
 import { ITEM_CATEGORIES, type Item, type ItemCategory, type ItemMode } from '@/lib/domain/types'
 import { ModeToggle } from './ModeToggle'
 
@@ -34,7 +35,8 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
   const [saving, setSaving] = useState(false)
 
   async function fetchPrice() {
-    if (!url.trim()) { setPriceNote({ text: 'Paste a link first 🔗', ok: false }); return }
+    const href = safeHref(url)
+    if (!href) { setPriceNote({ text: url.trim() ? "That doesn't look like a link 🔗" : 'Paste a link first 🔗', ok: false }); return }
     setFetching(true)
     setPriceNote(null)
     let result: PriceResponse
@@ -42,7 +44,7 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
       const res = await fetch('/api/price', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: url.trim() }),
+        body: JSON.stringify({ url: href }),
       })
       result = (await res.json()) as PriceResponse
     } catch {

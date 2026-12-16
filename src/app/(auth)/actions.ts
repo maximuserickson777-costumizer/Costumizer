@@ -1,5 +1,6 @@
 'use server'
 
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { safeNext } from '@/lib/supabase/routes'
@@ -13,8 +14,13 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   if (!email) return { error: 'Please enter your email.' }
   if (password.length < 8) return { error: 'Password must be at least 8 characters.' }
 
+  const h = await headers()
+  const host = h.get('x-forwarded-host') ?? h.get('host')
+  const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https')
+  const emailRedirectTo = host ? `${proto}://${host}/auth/callback` : undefined
+
   const sb = await createClient()
-  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name } } })
+  const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name }, emailRedirectTo } })
   if (error) return { error: error.message }
   if (data.session) redirect('/dashboard')
   return { message: 'Check your email ✉️' }

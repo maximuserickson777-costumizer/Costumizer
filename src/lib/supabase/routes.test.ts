@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAuthPath, isProtectedPath, safeNext } from './routes'
+import { authRedirectUrl, isAuthPath, isProtectedPath, safeNext } from './routes'
 
 describe('routes', () => {
   it('detects protected paths', () => {
@@ -25,5 +25,11 @@ describe('routes', () => {
     expect(safeNext('/\r/evil.com')).toBe('/dashboard')
     expect(safeNext('/a\u0000b')).toBe('/dashboard')
     expect(safeNext(null)).toBe('/dashboard')
+  })
+  it('builds auth redirect urls without encoding the query into the path', () => {
+    const u = authRedirectUrl('/cosplays?sort=name&q=a', 'http://localhost:3000/login')
+    expect(u.pathname).toBe('/cosplays')
+    expect(u.search).toBe('?sort=name&q=a')
+    expect(authRedirectUrl('//evil.com', 'http://localhost:3000/login').href).toBe('http://localhost:3000/dashboard')
   })
 })

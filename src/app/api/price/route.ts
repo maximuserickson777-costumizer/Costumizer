@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { extractPrice, parseShopifyProductJson, storeFromUrl, type PriceResult } from '@/lib/price/extract'
 import { fetchPage } from '@/lib/price/fetch-page'
+import { safeHref } from '@/lib/safe-href'
 import { validateFetchUrl } from '@/lib/price/safe-url'
 
 export const dynamic = 'force-dynamic'
@@ -16,7 +17,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!user) return Response.json({ ok: false, reason: 'unauthorized' }, { status: 401 })
 
     const body = (await request.json().catch(() => null)) as { url?: unknown } | null
-    const url = typeof body?.url === 'string' ? validateFetchUrl(body.url.trim()) : null
+    const url = typeof body?.url === 'string' ? validateFetchUrl(safeHref(body.url) ?? '') : null
     if (!url) return Response.json(fail('invalid_url'))
 
     const page = await fetchPage(url)

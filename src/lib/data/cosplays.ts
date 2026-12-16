@@ -46,6 +46,12 @@ export async function updateCosplay(sb: SupabaseClient, id: string, patch: Cospl
 }
 
 export async function deleteCosplay(sb: SupabaseClient, id: string): Promise<void> {
+  const { data: row } = await sb.from('cosplays').select('cover_image_path').eq('id', id).maybeSingle()
+  const cover = (row as { cover_image_path: string | null } | null)?.cover_image_path ?? null
   const { error } = await sb.from('cosplays').delete().eq('id', id)
   if (error) throw error
+  if (cover) {
+    // Best effort: an orphaned file isn't worth failing the delete for.
+    await sb.storage.from('cosplay-covers').remove([cover]).catch(() => undefined)
+  }
 }

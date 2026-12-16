@@ -101,6 +101,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
     const saved = await updateItem(sb, editingItem.id, values)
     setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
     setEditingItem(null)
+    void afterChange()
   }
 
   async function patchItem(item: Item, patch: ItemPatch) {
@@ -126,7 +127,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
   async function removeItem(item: Item) {
     const before = items
     setItems((prev) => prev.filter((i) => i.id !== item.id))
-    try { await deleteItem(sb, item.id) } catch { setItems(before); fail('delete that item') }
+    try { await deleteItem(sb, item.id); void afterChange() } catch { setItems(before); fail('delete that item') }
   }
 
   // ----- tasks -----
@@ -143,6 +144,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try {
       const saved = await updateTask(sb, task.id, { is_done: next })
       setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)))
+      if (next) void celebrate('small')
       if (next) toast({ title: `Reminder checked off! +${TASK_XP} XP`, emoji: '✅' })
       void afterChange()
     } catch {
@@ -168,7 +170,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
   async function removeLog(log: TimeLog) {
     const before = logs
     setLogs((prev) => prev.filter((l) => l.id !== log.id))
-    try { await deleteTimeLog(sb, log.id) } catch { setLogs(before); fail('delete that log') }
+    try { await deleteTimeLog(sb, log.id); void afterChange() } catch { setLogs(before); fail('delete that log') }
   }
 
   // ----- events -----

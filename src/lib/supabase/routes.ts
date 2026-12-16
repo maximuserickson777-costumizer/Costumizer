@@ -13,6 +13,11 @@ export function isAuthPath(pathname: string): boolean {
   return AUTH_PATHS.some((p) => matches(pathname, p))
 }
 
+/** Absolute URL for redirecting a signed-in user away from an auth page (keeps ?query intact). */
+export function authRedirectUrl(next: string | null | undefined, base: string | URL): URL {
+  return new URL(safeNext(next), base)
+}
+
 /** Only allow same-site relative redirects. */
 export function safeNext(next: string | null | undefined, fallback = '/dashboard'): string {
   if (!next || /[\u0000-\u001f\u007f]/.test(next) || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback

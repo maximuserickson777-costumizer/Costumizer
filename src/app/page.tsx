@@ -1,6 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
 
-export default function Home() {
+export default async function Home() {
+  const sb = await createClient();
+  const { data: { user } } = await sb.auth.getUser();
+  if (user) redirect("/dashboard");
   return (
     <main className="flex flex-1 items-center justify-center p-6">
       <section className="sticker max-w-md p-10 text-center">

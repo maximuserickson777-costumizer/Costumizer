@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
 import { createCosplay, updateCosplay } from '@/lib/data/cosplays'
 import type { Cosplay } from '@/lib/domain/types'
+import { validateLifecycleDates } from '@/lib/data/cosplay-helpers'
 import { uploadCover } from '@/lib/data/storage'
 import { createClient } from '@/lib/supabase/client'
 import { CoverUpload } from './CoverUpload'
@@ -60,6 +61,8 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
         color,
       }
       if (cosplay) {
+        const dateProblem = validateLifecycleDates(cosplay.status, startedAt, finishedAt)
+        if (dateProblem) throw new Error(dateProblem)
         const saved = await updateCosplay(sb, cosplay.id, { ...input, started_at: startedAt || null, finished_at: finishedAt || null })
         toast({ title: 'Saved!', emoji: '💾' })
         onSaved?.(saved)

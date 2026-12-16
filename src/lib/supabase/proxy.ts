@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { isAuthPath, isProtectedPath, safeNext } from './routes'
+import { isAuthPath, authRedirectUrl, isProtectedPath } from './routes'
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request })
@@ -36,10 +36,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   if (user && isAuthPath(pathname)) {
-    const url = request.nextUrl.clone()
-    url.pathname = safeNext(request.nextUrl.searchParams.get('next'))
-    url.search = ''
-    return redirectTo(url)
+    return redirectTo(authRedirectUrl(request.nextUrl.searchParams.get('next'), request.url))
   }
 
   return response

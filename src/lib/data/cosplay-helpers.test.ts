@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCoverPath, initialOf, MAX_COVER_BYTES, toSummary, validateCoverFile } from './cosplay-helpers'
+import { buildCoverPath, initialOf, MAX_COVER_BYTES, toSummary, validateCoverFile, validateLifecycleDates } from './cosplay-helpers'
 import type { Cosplay } from '@/lib/domain/types'
 
 const base = { id: 'c1', character_name: 'Sailor Moon' } as Cosplay
@@ -28,6 +28,13 @@ describe('cover helpers', () => {
     expect(validateCoverFile({ type: 'application/pdf', size: 100 })).toMatch(/image/)
     expect(validateCoverFile({ type: 'image/png', size: MAX_COVER_BYTES + 1 })).toMatch(/5 MB/)
     expect(validateCoverFile({ type: 'image/png', size: MAX_COVER_BYTES })).toBeNull()
+  })
+  it('validates lifecycle dates', () => {
+    expect(validateLifecycleDates('in_progress', '2026-01-01', null)).toBeNull()
+    expect(validateLifecycleDates('completed', '2026-01-01', '2026-02-01')).toBeNull()
+    expect(validateLifecycleDates('completed', '2026-02-01', '2026-01-01')).toMatch(/before/)
+    expect(validateLifecycleDates('in_progress', null, '2026-01-01')).toMatch(/Mark complete/)
+    expect(validateLifecycleDates('completed', null, null)).toMatch(/Reopen/)
   })
   it('initialOf', () => {
     expect(initialOf(' miku')).toBe('M')

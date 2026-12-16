@@ -1,9 +1,10 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { getUserStats } from '@/lib/data/stats'
-import { newlyEarned } from '@/lib/domain/gamification'
+import { computeXp, newlyEarned } from '@/lib/domain/gamification'
 import type { UserStats } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { celebrate } from './celebrate'
@@ -18,6 +19,7 @@ export function useCelebrate(): Celebrate {
 /** Must be mounted inside ToastProvider. Re-reads stats after a change and toasts level-ups and new badges. */
 export function CelebrationProvider({ initialStats, children }: { initialStats: UserStats; children: ReactNode }) {
   const { toast } = useToast()
+  const router = useRouter()
   const last = useRef<UserStats>(initialStats)
   const chain = useRef<Promise<void>>(Promise.resolve())
 
@@ -25,7 +27,9 @@ export function CelebrationProvider({ initialStats, children }: { initialStats: 
     try {
       const after = await getUserStats(createClient())
       const { badges, levelUp } = newlyEarned(last.current, after)
+      const xpChanged = computeXp(after) !== computeXp(last.current)
       last.current = after
+      if (xpChanged) router.refresh() // keep the server-rendered header level chip in sync
       if (levelUp) {
         toast({ title: `Level up! ${levelUp.title}`, emoji: levelUp.emoji })
         void celebrate('big')
@@ -34,7 +38,7 @@ export function CelebrationProvider({ initialStats, children }: { initialStats: 
     } catch {
       /* celebrations are a bonus — never break the action that triggered them */
     }
-  }, [toast])
+  }, [toast, router])
 
   const afterChange = useCallback(() => {
     chain.current = chain.current.then(run)

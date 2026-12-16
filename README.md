@@ -30,7 +30,7 @@ A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, ad
 4. **Authentication → URL Configuration**
    - Site URL: `http://localhost:3000`
    - Redirect URLs: add `http://localhost:3000/auth/callback`
-5. **Project Settings → API keys** → copy the **Project URL** and the **publishable (anon) key**.
+5. Copy the **Project URL** (**Project Settings → Data API**, or the **Connect** button at the top of the dashboard) and the **publishable key** (**Project Settings → API Keys**).
 
 > ⚠️ Never put the secret / `service_role` key in this app. Only the URL and publishable key are needed; row-level security protects each user's data.
 
@@ -58,7 +58,7 @@ npm run build    # production build check
 ## 3. Manual test walkthrough
 
 1. **Accounts & isolation** – Sign up at `/signup`. Open a second browser (or incognito) and sign up a second account. Data you create in one must never appear in the other.
-2. **Create a cosplay** – `/cosplays/new`: name, character, series, budget, and a cover image.
+2. **Create a cosplay** – `/cosplays/new`: Character name, Series, Variant, budget, and a cover image.
 3. **Cards / Bubbles** – On `/cosplays`, toggle between Cards (full names + pictures) and Bubbles (small circles; hover shows the cosplay name).
 4. **Tabs, sort, filters** – Try the status tabs (in progress, completed, archived, favourites), sorting (progress, time spent, budget, …) and filters.
 5. **Items** – Add items. Flip the **Buy / Make** toggle back and forth (status is kept). Cycle an item's status and watch progress update; completing things fires confetti.
