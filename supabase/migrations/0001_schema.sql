@@ -157,15 +157,27 @@ create policy "own cosplays" on public.cosplays for all to authenticated
 
 drop policy if exists "own items" on public.items;
 create policy "own items" on public.items for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.cosplays c where c.id = cosplay_id and c.user_id = auth.uid())
+  );
 
 drop policy if exists "own tasks" on public.tasks;
 create policy "own tasks" on public.tasks for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.cosplays c where c.id = cosplay_id and c.user_id = auth.uid())
+  );
 
 drop policy if exists "own time_logs" on public.time_logs;
 create policy "own time_logs" on public.time_logs for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.cosplays c where c.id = cosplay_id and c.user_id = auth.uid())
+  );
 
 drop policy if exists "own events" on public.events;
 create policy "own events" on public.events for all to authenticated
@@ -173,7 +185,12 @@ create policy "own events" on public.events for all to authenticated
 
 drop policy if exists "own cosplay_events" on public.cosplay_events;
 create policy "own cosplay_events" on public.cosplay_events for all to authenticated
-  using (user_id = auth.uid()) with check (user_id = auth.uid());
+  using (user_id = auth.uid())
+  with check (
+    user_id = auth.uid()
+    and exists (select 1 from public.cosplays c where c.id = cosplay_id and c.user_id = auth.uid())
+    and exists (select 1 from public.events e where e.id = event_id and e.user_id = auth.uid())
+  );
 
 grant select, insert, update, delete on
   public.profiles, public.cosplays, public.items, public.tasks,

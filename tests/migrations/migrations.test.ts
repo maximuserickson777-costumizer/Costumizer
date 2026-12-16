@@ -86,3 +86,65 @@ describe('migrations', () => {
     }
   })
 })
+
+describe('row level security', () => {
+  const A = uid(5), B = uid(6)
+  const cA = '10000000-0000-0000-0000-0000000000a1'
+  const eA = '20000000-0000-0000-0000-0000000000a1'
+  const eB = '20000000-0000-0000-0000-0000000000b1'
+  const cB = '10000000-0000-0000-0000-0000000000b1'
+
+  const as = async (u: string) => {
+    await db.exec('reset role')
+    await db.query(`select set_config('test.uid', $1, false)`, [u])
+    await db.exec('set role authenticated')
+  }
+
+  beforeAll(async () => {
+    await db.exec('reset role')
+    await db.query(`insert into auth.users (id) values ($1), ($2)`, [A, B])
+    await db.query(`insert into cosplays (id, user_id, character_name, status, started_at, finished_at) values ($1, $2, 'A', 'completed', '2026-12-01', '2027-01-01'), ($3, $4, 'B', 'planning', null, null)`, [cA, A, cB, B])
+    await db.query(`insert into items (cosplay_id, user_id, name, status, mode) values ($1, $2, 'ai', 'done', 'buy')`, [cA, A])
+    await db.query(`insert into events (id, user_id, name, start_date) values ($1, $2, 'EA', '2027-02-01'), ($3, $4, 'EB', '2027-02-01')`, [eA, A, eB, B])
+  })
+
+  it('hides and protects other users rows', async () => {
+    await as(B)
+    expect((await db.query(`select * from cosplays where id = $1`, [cA])).rows).toHaveLength(0)
+    expect((await db.query(`select * from items where cosplay_id = $1`, [cA])).rows).toHaveLength(0)
+    expect((await db.query(`select * from user_stats where user_id = $1`, [A])).rows).toHaveLength(0)
+    expect((await db.query(`select * from user_stats`)).rows).toHaveLength(1)
+    await db.query(`update cosplays set character_name = 'hacked' where id = $1`, [cA])
+    await db.query(`delete from cosplays where id = $1`, [cA])
+    await db.exec('reset role')
+    const r = await db.query<{ character_name: string }>(`select character_name from cosplays where id = $1`, [cA])
+    expect(r.rows).toEqual([{ character_name: 'A' }])
+  })
+
+  it('lets a user insert into their own cosplay', async () => {
+    await as(B)
+    await db.query(`insert into items (cosplay_id, user_id, name) values ($1, $2, 'ok')`, [cB, B])
+    await db.query(`insert into cosplay_events (cosplay_id, event_id, user_id) values ($1, $2, $3)`, [cB, eB, B])
+  })
+
+  it('rejects attaching rows to another users cosplay or event', async () => {
+    await as(B)
+    await expect(db.query(`insert into items (cosplay_id, user_id, name) values ($1, $2, 'x')`, [cA, B])).rejects.toThrow()
+    await expect(db.query(`insert into tasks (cosplay_id, user_id, title) values ($1, $2, 'x')`, [cA, B])).rejects.toThrow()
+    await expect(db.query(`insert into time_logs (cosplay_id, user_id, minutes) values ($1, $2, 5)`, [cA, B])).rejects.toThrow()
+    await expect(db.query(`insert into cosplay_events (cosplay_id, event_id, user_id) values ($1, $2, $3)`, [cB, eA, B])).rejects.toThrow()
+    await expect(db.query(`insert into cosplay_events (cosplay_id, event_id, user_id) values ($1, $2, $3)`, [cA, eB, B])).rejects.toThrow()
+  })
+
+  it('restricts storage writes to the own folder', async () => {
+    await as(B)
+    await db.query(`insert into storage.objects (bucket_id, name) values ('cosplay-covers', $1)`, [`${B}/me.png`])
+    await expect(db.query(`insert into storage.objects (bucket_id, name) values ('cosplay-covers', $1)`, [`${A}/evil.png`])).rejects.toThrow()
+  })
+
+  it('does not let clients list storage objects', async () => {
+    await as(B)
+    expect((await db.query(`select * from storage.objects`)).rows).toHaveLength(0)
+    await db.exec('reset role')
+  })
+})

@@ -28,3 +28,9 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
 end $$;
+
+grant usage on schema auth, storage to authenticated, anon;
+grant execute on function auth.uid() to authenticated, anon;
+grant execute on function storage.foldername(text) to authenticated, anon;
+grant select, insert, update, delete on storage.objects to authenticated;
+grant select on storage.buckets to authenticated;

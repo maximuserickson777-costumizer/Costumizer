@@ -1,12 +1,11 @@
--- Public-read bucket for cosplay cover images; writes limited to the owner's folder (<uid>/...). Safe to re-run.
+-- Public bucket (URL access) for cosplay cover images; writes limited to the owner's folder (<uid>/...). Safe to re-run.
 
 insert into storage.buckets (id, name, public)
 values ('cosplay-covers', 'cosplay-covers', true)
 on conflict (id) do nothing;
 
+-- No select policy: the bucket is public so object URLs still serve, but clients cannot list other users' files.
 drop policy if exists "cosplay covers public read" on storage.objects;
-create policy "cosplay covers public read" on storage.objects for select
-  using (bucket_id = 'cosplay-covers');
 
 drop policy if exists "cosplay covers owner insert" on storage.objects;
 create policy "cosplay covers owner insert" on storage.objects for insert to authenticated
