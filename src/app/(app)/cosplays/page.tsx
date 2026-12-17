@@ -10,7 +10,7 @@ import { listCosplaySummaries, updateCosplay } from '@/lib/data/cosplays'
 import { listEvents } from '@/lib/data/events'
 import { getProfile } from '@/lib/data/profile'
 import {
-  DEFAULT_CHIP_FILTERS, DEFAULT_SORTS, filterCosplaysChips, parseListState, sortCosplaysMulti,
+  DEFAULT_CHIP_FILTERS, DEFAULT_SORTS, filterCosplaysChips, parseListState, seriesOptions, sortCosplaysMulti,
   type ChipFilters, type SortSpec,
 } from '@/lib/domain/sort-filter'
 import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
@@ -69,6 +69,14 @@ export default function CosplaysPage() {
         setCurrency(profile.currency)
         try { if (!localStorage.getItem(VIEW_KEY)) setView(profile.default_view ?? 'cards') } catch { /* private mode */ }
         setEvents(evs)
+        // Drop saved filters that no longer match anything (deleted event / renamed series).
+        const seriesLc = new Set(seriesOptions(list).map((s) => s.toLowerCase()))
+        const eventIds = new Set(evs.map((e) => e.id))
+        setFilters((f) => {
+          const eventId = f.eventId && eventIds.has(f.eventId) ? f.eventId : null
+          const series = f.series && seriesLc.has(f.series.toLowerCase()) ? f.series : null
+          return eventId === f.eventId && series === f.series ? f : { ...f, eventId, series }
+        })
       } catch {
         if (!cancelled) setError("We couldn't load your cosplays. The database might not be set up yet — check that the migrations have been run, then refresh. 🧵")
       }

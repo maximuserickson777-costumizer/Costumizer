@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
+import { isMissingSchemaError } from '@/lib/data/errors'
 import { updateProfile } from '@/lib/data/profile'
 import { createClient } from '@/lib/supabase/client'
 
@@ -34,8 +35,7 @@ export function PreferencesForm({ initial, submitLabel, onSaved }: { initial: Pr
       try { localStorage.setItem(VIEW_KEY, view) } catch { /* private mode */ }
       onSaved()
     } catch (err) {
-      const e = err as { code?: string; message?: string } | null
-      const missingColumn = e?.code === 'PGRST204' || e?.code === '42703' || /column/i.test(e?.message ?? '')
+      const missingColumn = isMissingSchemaError(err) || /column/i.test((err as { message?: string } | null)?.message ?? '')
       setError(missingColumn
         ? "Couldn't save — has 0004_preferences.sql been run in the Supabase SQL editor?"
         : "Couldn't save your preferences. Please try again.")

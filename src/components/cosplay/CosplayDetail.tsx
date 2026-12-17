@@ -11,6 +11,7 @@ import {
   completePatch, insertLog, itemXp, nextPosition, reopenPatch, startPatch, TASK_XP,
 } from '@/lib/data/detail-helpers'
 import { assignCosplay, unassignCosplay } from '@/lib/data/events'
+import { isMissingSchemaError } from '@/lib/data/errors'
 import { createStep, deleteStep, updateStep } from '@/lib/data/item-steps'
 import { createItem, deleteItem, listItems, reorderItems, updateItem, type ItemPatch } from '@/lib/data/items'
 import { coverUrl, uploadCover } from '@/lib/data/storage'
@@ -41,6 +42,8 @@ export type CosplayDetailProps = {
   initialCoverUrl: string | null
 }
 
+const MIGRATION_HINT = 'Run migration 0005 in the Supabase SQL editor to enable steps and category order'
+
 export function CosplayDetail(props: CosplayDetailProps) {
   const router = useRouter()
   const sb = useMemo(() => createClient(), [])
@@ -63,7 +66,9 @@ export function CosplayDetail(props: CosplayDetailProps) {
     for (const st of [...steps].sort((a, b) => a.position - b.position)) (map[st.item_id] ??= []).push(st)
     return map
   }, [steps])
-  const fail = (what: string) => toast({ title: `Couldn't ${what} — try again`, emoji: '😿' })
+  const fail = (what: string, err?: unknown) => toast(isMissingSchemaError(err)
+    ? { title: MIGRATION_HINT, emoji: '🛠️' }
+    : { title: `Couldn't ${what} — try again`, emoji: '😿' })
 
   // ----- lifecycle -----
   async function lifecycle(patch: Partial<Cosplay>, kind: 'small' | 'big' | null, message: string) {
@@ -166,9 +171,11 @@ export function CosplayDetail(props: CosplayDetailProps) {
   async function reorderCategories(order: ItemCategory[]) {
     const before = cosplay
     setCosplay({ ...cosplay, category_order: order })
-    try { setCosplay(await updateCosplay(sb, cosplay.id, { category_order: order })) } catch {
+    try { setCosplay(await updateCosplay(sb, cosplay.id, { category_order: order })) } catch (err) {
       setCosplay(before)
-      toast({ title: "Couldn't save the category order — put it back for you", emoji: '🧶' })
+      toast(isMissingSchemaError(err)
+        ? { title: MIGRATION_HINT, emoji: '🛠️' }
+        : { title: "Couldn't save the category order — put it back for you", emoji: '🧶' })
     }
   }
 
@@ -177,7 +184,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try {
       const created = await createStep(sb, { item_id: item.id, title, position: nextPosition(stepsByItem[item.id] ?? []) })
       setSteps((prev) => [...prev, created])
-    } catch { fail('add that step'); throw new Error('step') }
+    } catch (err) { fail('add that step', err); throw new Error('step') }
   }
 
   async function toggleStep(step: ItemStep) {
@@ -186,17 +193,17 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try {
       const saved = await updateStep(sb, step.id, { is_done: next })
       setSteps((prev) => prev.map((st) => (st.id === saved.id ? saved : st)))
-    } catch {
+    } catch (err) {
       setSteps((prev) => prev.map((st) => (st.id === step.id ? step : st)))
-      fail('update that step')
+      fail('update that step', err)
     }
   }
 
   async function removeStep(step: ItemStep) {
     setSteps((prev) => prev.filter((st) => st.id !== step.id))
-    try { await deleteStep(sb, step.id) } catch {
+    try { await deleteStep(sb, step.id) } catch (err) {
       setSteps((prev) => [...prev, step])
-      fail('delete that step')
+      fail('delete that step', err)
     }
   }
 

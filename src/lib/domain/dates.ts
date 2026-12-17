@@ -15,6 +15,16 @@ export function deadlineLabel(
   return d > 0 ? `${plural(d, 'day')} left` : `${plural(-d, 'day')} overdue`
 }
 
+/** Shared "urgent" rule: overdue or due within 7 days (never for completed or no deadline). */
+export function isDeadlineUrgent(
+  deadline: string | null,
+  status: CosplayStatus,
+  now: Date = new Date(),
+): boolean {
+  if (!deadline || status === 'completed') return false
+  return daysUntil(deadline, now) <= 7
+}
+
 /** "Day N" (inclusive, while in progress) or "Took N days" (finished − started + 1); else null. */
 export function elapsedLabel(
   started_at: string | null,

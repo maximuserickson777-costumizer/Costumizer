@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deadlineLabel, elapsedLabel, validateFinishDate, validateStartDate } from './dates'
+import { deadlineLabel, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from './dates'
 
 const now = new Date(2026, 11, 16, 15, 30) // 2026-12-16 local
 
@@ -44,5 +44,17 @@ describe('date validation', () => {
     expect(validateFinishDate('2026-11-30', '2026-12-01', now)).not.toBeNull()
     expect(validateFinishDate('2026-12-20', '2026-12-01', now)).not.toBeNull()
     expect(validateFinishDate('2026-12-10', null, now)).toBeNull()
+  })
+})
+
+describe('isDeadlineUrgent', () => {
+  it('is urgent when overdue or within 7 days', () => {
+    expect(isDeadlineUrgent('2026-12-10', 'in_progress', now)).toBe(true)
+    expect(isDeadlineUrgent('2026-12-23', 'in_progress', now)).toBe(true)
+  })
+  it('is not urgent beyond 7 days, without deadline, or when completed', () => {
+    expect(isDeadlineUrgent('2026-12-24', 'in_progress', now)).toBe(false)
+    expect(isDeadlineUrgent(null, 'in_progress', now)).toBe(false)
+    expect(isDeadlineUrgent('2026-12-10', 'completed', now)).toBe(false)
   })
 })

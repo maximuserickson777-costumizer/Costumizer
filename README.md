@@ -27,6 +27,7 @@ A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, ad
    2. `supabase/migrations/0002_storage.sql`
    3. `supabase/migrations/0003_user_stats.sql`
    4. `supabase/migrations/0004_preferences.sql` (**required for quick setup to save** — run it in the SQL editor; an existing account will see the quick setup once after you run it)
+   5. `supabase/migrations/0005_steps_and_order.sql` (**required for item steps and category ordering**)
 3. **Authentication → Sign In / Providers → Email** → turn **off** "Confirm email" (for testing, so sign-ups log in immediately).
 4. **Authentication → URL Configuration**
    - Site URL: `http://localhost:3000`
@@ -36,6 +37,8 @@ A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, ad
 > ⚠️ Never put the secret / `service_role` key in this app. Only the URL and publishable key are needed; row-level security protects each user's data.
 
 ## 2. Run it
+
+> Pulled new changes? Run `npm install` again first (new @dnd-kit dependencies).
 
 ```bash
 npm install

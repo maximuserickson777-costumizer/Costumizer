@@ -135,6 +135,12 @@ describe('sortCosplaysMulti', () => {
     const l = [{ ...B }, { ...A, deadline: null }]
     expect(ids(sortCosplaysMulti(l, [{ key: 'deadline', dir: 'asc' }]))).toEqual(['a', 'b'])
   })
+  it('orders the no-deadline group by progress desc under a deadline sort', () => {
+    const d1 = { ...A, id: 'd1', character_name: 'Zed', deadline: '2027-01-01', items: [] }
+    const n1 = { ...B, id: 'n1', character_name: 'Amy' } // 0% no deadline
+    const n2 = { ...A, id: 'n2', character_name: 'Zoe', deadline: null } // 100% no deadline
+    expect(ids(sortCosplaysMulti([n1, n2, d1], [{ key: 'deadline', dir: 'asc' }]))).toEqual(['d1', 'n2', 'n1'])
+  })
   it('does not mutate input', () => {
     const l = [A, B, C]
     sortCosplaysMulti(l, [{ key: 'name', dir: 'asc' }])

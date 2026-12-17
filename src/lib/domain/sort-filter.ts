@@ -182,7 +182,8 @@ export function sortCosplaysMulti(list: CosplaySummary[], sorts: SortSpec[]): Co
   const hasDeadline = list.some((c) => c.deadline)
   const active = (sorts.length ? sorts : DEFAULT_SORTS)
     .filter((s) => s.key !== 'deadline' || hasDeadline)
-  const specs = active.length ? active : DEFAULT_SORTS
+  const base = active.length ? active : DEFAULT_SORTS
+  const specs = base.some((s) => s.key === 'progress') ? base : [...base, ...DEFAULT_SORTS]
   return [...list].sort((a, b) => {
     for (const s of specs) {
       const cmp = compareValues(valueFor(a, s.key), valueFor(b, s.key), s.dir === 'asc' ? 1 : -1)

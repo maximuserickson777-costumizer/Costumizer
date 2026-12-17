@@ -90,7 +90,7 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
   function onDragEnd({ active, over }: DragEndEvent) {
     const d = dragRef.current
     setDragState(null)
-    if (!d) return
+    if (!d || !over) return
     if (d.kind === 'category') {
       const from = parseCategoryDragId(String(active.id))
       const to = over ? parseCategoryDragId(String(over.id)) : null

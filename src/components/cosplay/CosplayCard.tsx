@@ -1,6 +1,6 @@
 import Link from 'next/link'
-import { deadlineLabel, elapsedLabel } from '@/lib/domain/dates'
-import { daysUntil, formatMinutes, minutesSpent, progressPercent, spent } from '@/lib/domain/progress'
+import { deadlineLabel, elapsedLabel, isDeadlineUrgent } from '@/lib/domain/dates'
+import { formatMinutes, minutesSpent, progressPercent, spent } from '@/lib/domain/progress'
 import type { CosplaySummary, CosplayStatus } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
 
@@ -32,9 +32,8 @@ export function FavouriteButton({ cosplay, onToggle, className = '' }: { cosplay
 export function CosplayCard({ cosplay, coverUrl, onToggleFavourite, currency }: CosplayItemProps & { currency: string }) {
   const pct = progressPercent(cosplay.items, cosplay.status)
   const minutes = minutesSpent(cosplay.time_logs)
-  const days = cosplay.deadline ? daysUntil(cosplay.deadline) : null
   const dlLabel = deadlineLabel(cosplay.deadline, cosplay.status)
-  const urgent = dlLabel !== null && days !== null && days <= 7
+  const urgent = isDeadlineUrgent(cosplay.deadline, cosplay.status)
   const elapsed = elapsedLabel(cosplay.started_at, cosplay.finished_at, cosplay.status)
   const spentAmt = spent(cosplay.items)
   const money = (n: number) => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(n) } catch { return `${n}` } }

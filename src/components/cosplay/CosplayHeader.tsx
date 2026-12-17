@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { useToday } from '@/components/ui/useToday'
-import { deadlineLabel, elapsedLabel, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
+import { deadlineLabel, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
 import {
-  budgetRemaining, daysUntil, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, spent, todayLocal,
+  budgetRemaining, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, spent, todayLocal,
 } from '@/lib/domain/progress'
 import type { Cosplay, Item, TimeLog } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
@@ -52,8 +52,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   const left = budgetRemaining(c.budget, total)
   // Day counters depend on the viewer's local date, so they render after hydration only.
   const today = useToday()
-  const days = today && c.deadline ? daysUntil(c.deadline) : null
-  const urgent = days !== null && days < 14
+  const urgent = today ? isDeadlineUrgent(c.deadline, c.status) : false
   const countdown = today ? deadlineLabel(c.deadline, c.status) : null
   const elapsed = today ? elapsedLabel(c.started_at, c.finished_at, c.status) : null
   const doneCount = p.items.filter((i) => i.status === 'done').length
