@@ -5,7 +5,7 @@ import { daysUntil, formatMinutes, minutesSpent, progressPercent, spent } from '
 import type { CosplaySummary, CosplayStatus } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
 
-export const STATUS_LABELS: Record<CosplayStatus, string> = { planning: 'Planning', in_progress: 'In progress', completed: 'Completed' }
+export const STATUS_LABELS: Record<CosplayStatus, string> = { planning: 'Idea 💡', in_progress: 'In progress', completed: 'Completed' }
 const STATUS_STYLES: Record<CosplayStatus, string> = {
   planning: 'bg-butter/60', in_progress: 'bg-sky/60', completed: 'bg-mint/70',
 }
@@ -23,9 +23,9 @@ export function FavouriteButton({ cosplay, onToggle, className = '' }: { cosplay
       aria-pressed={cosplay.is_favourite}
       aria-label={`${cosplay.is_favourite ? 'Unfavourite' : 'Favourite'} ${cosplay.character_name}`}
       onClick={() => onToggle(cosplay)}
-      className={`z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-lg shadow transition hover:scale-110 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${className}`}
+      className={`z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-xl text-amber-500 shadow transition hover:scale-110 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${className}`}
     >
-      <span aria-hidden="true">{cosplay.is_favourite ? '💖' : '🤍'}</span>
+      <span aria-hidden="true">{cosplay.is_favourite ? '⭐' : '☆'}</span>
     </button>
   )
 }

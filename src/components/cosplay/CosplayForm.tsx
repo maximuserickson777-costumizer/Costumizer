@@ -93,8 +93,8 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
         <div className="grid gap-5 sm:grid-cols-2">
           <Input label="Series" value={series} onChange={(e) => setSeries(e.target.value)} placeholder="Sailor Moon" />
           <Input label="Variant" value={variant} onChange={(e) => setVariant(e.target.value)} placeholder="Super S, casual, …" />
-          <Input label={`Budget (${currency})`} type="number" inputMode="decimal" min="0" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} />
-          <Input label="Deadline" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+          {editing && <Input label={`Budget (${currency})`} type="number" inputMode="decimal" min="0" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} />}
+          {editing && <Input label="Deadline (optional)" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />}
           {editing && <Input label="Started on" type="date" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} />}
           {editing && <Input label="Finished on" type="date" value={finishedAt} onChange={(e) => setFinishedAt(e.target.value)} />}
         </div>

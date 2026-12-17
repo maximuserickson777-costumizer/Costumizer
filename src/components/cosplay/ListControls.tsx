@@ -10,9 +10,9 @@ import type { ViewMode } from './CosplayGrid'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'in_progress', label: 'In progress' },
-  { key: 'planning', label: 'Planning' },
+  { key: 'planning', label: '💡 Ideas' },
   { key: 'completed', label: 'Completed' },
-  { key: 'favourites', label: '💖 Favourites' },
+  { key: 'favourites', label: '⭐ Favourites' },
   { key: 'archived', label: '📦 Archived' },
 ]
 

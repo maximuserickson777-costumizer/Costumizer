@@ -26,6 +26,7 @@ export type CosplayHeaderProps = {
   onComplete: () => void
   onReopen: () => void
   onToggleFavourite: () => void
+  onSetBudget: () => void
   onToggleArchive: () => void
   onSaved: (c: Cosplay) => void
   onDelete: () => Promise<void> | void
@@ -85,7 +86,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
             {c.status === 'in_progress' && <Button onClick={p.onComplete} disabled={p.busy}>Mark complete 🎉</Button>}
             {c.status === 'completed' && <Button variant="secondary" onClick={p.onReopen} disabled={p.busy}>Reopen</Button>}
             <Button variant="ghost" size="sm" onClick={p.onToggleFavourite} aria-pressed={c.is_favourite}>
-              <span aria-hidden="true">{c.is_favourite ? '💖' : '🤍'}</span> {c.is_favourite ? 'Favourited' : 'Favourite'}
+              <span aria-hidden="true">{c.is_favourite ? '⭐' : '☆'}</span> {c.is_favourite ? 'Unfavourite' : 'Favourite'}
             </Button>
             <Button variant="ghost" size="sm" onClick={p.onToggleArchive}>
               {c.is_archived ? <ArchiveRestore size={16} aria-hidden /> : <Archive size={16} aria-hidden />} {c.is_archived ? 'Unarchive' : 'Archive'}
@@ -106,6 +107,9 @@ export function CosplayHeader(p: CosplayHeaderProps) {
         </div>
         <div className="flex flex-col justify-center gap-1">
           <BudgetBar spent={total} budget={c.budget ?? 0} currency={p.currency} />
+          {c.budget === null && (
+            <Button variant="secondary" size="sm" onClick={p.onSetBudget} className="self-start">Set a budget 💰</Button>
+          )}
           <p className="text-xs text-ink/70">
             Estimated total {formatMoney(est, p.currency)}
             {left !== null && <> · {left >= 0 ? `${formatMoney(left, p.currency)} left` : `${formatMoney(-left, p.currency)} over`}</>}

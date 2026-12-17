@@ -18,7 +18,9 @@ import { createTimeLog, deleteTimeLog } from '@/lib/data/time-logs'
 import { deleteCosplay } from '@/lib/data/cosplays'
 import type { ConEvent, Cosplay, Item, Task, TimeLog } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
+import { shouldPromptBudget } from '@/lib/domain/budget'
 import { AddItemForm, type ItemFormValues } from './AddItemForm'
+import { BudgetPrompt } from './BudgetPrompt'
 import { CosplayHeader } from './CosplayHeader'
 import { EventChips } from './EventChips'
 import { ItemList } from './ItemList'
@@ -49,6 +51,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [assigned, setAssigned] = useState(props.assignedEventIds)
   const [busy, setBusy] = useState(false)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const [budgetDismissed, setBudgetDismissed] = useState(false)
   const { currency } = props
   const fail = (what: string) => toast({ title: `Couldn't ${what} — try again`, emoji: '😿' })
 
@@ -90,8 +94,10 @@ export function CosplayDetail(props: CosplayDetailProps) {
 
   // ----- items -----
   async function addItem(values: ItemFormValues) {
+    const countBefore = items.length
     const created = await createItem(sb, { ...values, cosplay_id: cosplay.id })
     setItems((prev) => [...prev, created])
+    if (shouldPromptBudget(cosplay.budget, countBefore, budgetDismissed)) setBudgetOpen(true)
     toast({ title: `${created.name} added`, emoji: '🧵' })
     void afterChange()
   }
@@ -128,6 +134,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
     const before = items
     setItems((prev) => prev.filter((i) => i.id !== item.id))
     try { await deleteItem(sb, item.id); void afterChange() } catch { setItems(before); fail('delete that item') }
+  }
+
+  function dismissBudget() { setBudgetOpen(false); setBudgetDismissed(true) }
+
+  async function saveBudget(amount: number) {
+    setCosplay(await updateCosplay(sb, cosplay.id, { budget: amount }))
+    setBudgetOpen(false)
+    toast({ title: 'Budget set!', emoji: '💰' })
   }
 
   // ----- tasks -----
@@ -196,6 +210,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
         onComplete={() => lifecycle(completePatch(cosplay), 'big', `${cosplay.character_name} is complete!`)}
         onReopen={() => lifecycle(reopenPatch(), null, 'Back to work!')}
         onToggleFavourite={() => togglePatch({ is_favourite: !cosplay.is_favourite }, 'update favourite')}
+        onSetBudget={() => setBudgetOpen(true)}
         onToggleArchive={() => togglePatch({ is_archived: !cosplay.is_archived }, 'update archive')}
         onSaved={setCosplay}
         onDelete={removeCosplay}
@@ -219,6 +234,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
           <EventChips allEvents={props.events} assignedIds={assigned} onAssign={assign} onUnassign={unassign} />
         </div>
       </div>
+
+      <BudgetPrompt open={budgetOpen} character={cosplay.character_name} currency={currency} onSave={saveBudget} onDismiss={dismissBudget} />
 
       <Modal open={!!editingItem} onClose={() => setEditingItem(null)} title="Edit item">
         {editingItem && <AddItemForm key={editingItem.id} currency={currency} initial={editingItem} onSubmit={saveItemEdit} onCancel={() => setEditingItem(null)} />}
