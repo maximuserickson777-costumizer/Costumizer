@@ -8,11 +8,11 @@ import { celebrate } from '@/components/fun/celebrate'
 import { useCelebrate } from '@/components/fun/CelebrationProvider'
 import { updateCosplay } from '@/lib/data/cosplays'
 import {
-  completePatch, itemXp, nextPosition, reopenPatch, startPatch, TASK_XP,
+  completePatch, insertLog, itemXp, nextPosition, reopenPatch, startPatch, TASK_XP,
 } from '@/lib/data/detail-helpers'
 import { assignCosplay, unassignCosplay } from '@/lib/data/events'
 import { createStep, deleteStep, updateStep } from '@/lib/data/item-steps'
-import { createItem, deleteItem, reorderItems, updateItem, type ItemPatch } from '@/lib/data/items'
+import { createItem, deleteItem, listItems, reorderItems, updateItem, type ItemPatch } from '@/lib/data/items'
 import { coverUrl, uploadCover } from '@/lib/data/storage'
 import { createTask, deleteTask, updateTask } from '@/lib/data/tasks'
 import { createTimeLog, deleteTimeLog } from '@/lib/data/time-logs'
@@ -157,7 +157,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
     const before = items
     setItems(next)
     try { await reorderItems(sb, updates) } catch {
-      setItems(before)
+      // Some rows may have saved: show what the server actually has, falling back to the old order.
+      try { setItems(await listItems(sb, cosplay.id)) } catch { setItems(before) }
       toast({ title: "Couldn't save the new order — put it back for you", emoji: '🧶' })
     }
   }
@@ -239,7 +240,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
   // ----- time -----
   async function addLog(input: { minutes: number; note: string | null; logged_on: string }) {
     const created = await createTimeLog(sb, { cosplay_id: cosplay.id, ...input })
-    setLogs((prev) => [created, ...prev])
+    setLogs((prev) => insertLog(prev, created))
     toast({ title: `Logged ${input.minutes} min — nice work!`, emoji: '⏱️' })
     void afterChange()
   }

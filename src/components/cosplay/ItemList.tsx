@@ -8,7 +8,7 @@ import {
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { categoryDragId, dragOverMove, finalDrop, itemsIn, moveCategory, parseCategoryDragId } from '@/lib/domain/item-dnd'
 import { orderCategories, type OrderUpdate } from '@/lib/domain/item-order'
 import { ITEM_CATEGORIES, type Item, type ItemCategory, type ItemStep } from '@/lib/domain/types'
@@ -48,6 +48,8 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
   )
   // While an item is being dragged we work on a local copy so it can hop between categories.
   const [drag, setDrag] = useState<{ id: string; kind: 'item' | 'category'; items: Item[]; cats: ItemCategory[] } | null>(null)
+  const dragRef = useRef<typeof drag>(null) // source of truth for event handlers (render closures can be stale)
+  const setDragState = (d: typeof drag) => { dragRef.current = d; setDrag(d) }
   const shown = drag?.items ?? items
 
   const present = useMemo(() => {
@@ -75,21 +77,19 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
 
   function onDragStart({ active }: DragStartEvent) {
     const kind = parseCategoryDragId(String(active.id)) ? 'category' : 'item'
-    setDrag({ id: String(active.id), kind, items, cats: [...new Set(items.map((i) => i.category))] })
+    setDragState({ id: String(active.id), kind, items, cats: [...new Set(items.map((i) => i.category))] })
   }
 
   function onDragOver({ active, over }: DragOverEvent) {
-    if (!over) return
-    setDrag((d) => {
-      if (d?.kind !== 'item') return d
-      const next = dragOverMove(d.items, String(active.id), String(over.id))
-      return next === d.items ? d : { ...d, items: next }
-    })
+    const d = dragRef.current
+    if (!over || d?.kind !== 'item') return
+    const next = dragOverMove(d.items, String(active.id), String(over.id))
+    if (next !== d.items) setDragState({ ...d, items: next })
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
-    const d = drag
-    setDrag(null)
+    const d = dragRef.current
+    setDragState(null)
     if (!d) return
     if (d.kind === 'category') {
       const from = parseCategoryDragId(String(active.id))
@@ -107,7 +107,7 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
   return (
     <DndContext
       id={dndId} sensors={sensors} collisionDetection={collision} accessibility={{ announcements }}
-      onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setDrag(null)}
+      onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setDragState(null)}
     >
       <SortableContext items={cats.map(categoryDragId)} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-5">

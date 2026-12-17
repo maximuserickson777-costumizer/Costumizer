@@ -3,6 +3,7 @@
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Check, ExternalLink, GripVertical, Pencil, Trash2 } from 'lucide-react'
+import { useState } from 'react'
 import { checkedStatus } from '@/lib/data/detail-helpers'
 import { safeHref } from '@/lib/safe-href'
 import { formatMoney, itemCost, nextItemStatus } from '@/lib/domain/progress'
@@ -16,7 +17,7 @@ const STATUS_ICON = { todo: '⬜', in_progress: '⏳', done: '✅' } as const
 export type ItemRowProps = {
   item: Item
   currency: string
-  onPatch: (item: Item, patch: { mode?: ItemMode; status?: Item['status'] }) => void
+  onPatch: (item: Item, patch: { mode?: ItemMode; status?: Item['status'] }) => Promise<void> | void
   onEdit: (item: Item) => void
   onDelete: (item: Item) => void
   steps: ItemStep[]
@@ -30,6 +31,11 @@ export function ItemRow({ item, currency, onPatch, onEdit, onDelete, steps, onAd
   const label = ITEM_STATUS_LABELS[item.mode][item.status]
   const total = item.price != null ? itemCost(item) : null
   const done = item.status === 'done'
+  const [checking, setChecking] = useState(false)
+  function toggleDone(checked: boolean) {
+    setChecking(true)
+    void Promise.resolve(onPatch(item, { status: checkedStatus(checked) })).finally(() => setChecking(false))
+  }
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id, data: { type: 'item' },
   })
@@ -48,9 +54,9 @@ export function ItemRow({ item, currency, onPatch, onEdit, onDelete, steps, onAd
       </button>
       <label className="relative inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center">
         <input
-          type="checkbox" checked={done} onChange={(e) => onPatch(item, { status: checkedStatus(e.target.checked) })}
+          type="checkbox" checked={done} disabled={checking} onChange={(e) => toggleDone(e.target.checked)}
           aria-label={`Mark ${item.name} done`}
-          className="peer h-7 w-7 cursor-pointer appearance-none rounded-full border-2 border-ink/30 bg-white transition checked:border-mint checked:bg-mint hover:border-candy focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
+          className="peer h-7 w-7 cursor-pointer appearance-none rounded-full border-2 border-ink/30 bg-white transition checked:border-mint checked:bg-mint hover:border-candy disabled:cursor-wait disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink motion-reduce:transition-none"
         />
         <Check size={16} strokeWidth={3} aria-hidden className="pointer-events-none absolute text-ink opacity-0 peer-checked:opacity-100" />
       </label>

@@ -48,6 +48,12 @@ export function stepsLabel(steps: { is_done: boolean }[]): string {
   return `Steps (${steps.filter((s) => s.is_done).length}/${steps.length})`
 }
 
+/** Insert a new log keeping the server order: logged_on desc, newest first within a day. */
+export function insertLog<T extends { logged_on: string }>(logs: T[], log: T): T[] {
+  const idx = logs.findIndex((l) => l.logged_on <= log.logged_on)
+  return idx === -1 ? [...logs, log] : [...logs.slice(0, idx), log, ...logs.slice(idx)]
+}
+
 // ---------- Timer ----------
 export const TIMER_KEY = 'cosplanner.timer'
 export type TimerState = { cosplayId: string; startedAt: number }

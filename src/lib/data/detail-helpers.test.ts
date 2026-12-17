@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyPriceResult, checkedStatus, completePatch, nextPosition, elapsedMinutes, formatClock, itemStatusPatch, manualMinutes,
+  applyPriceResult, checkedStatus, completePatch, insertLog, nextPosition, elapsedMinutes, formatClock, itemStatusPatch, manualMinutes,
   parseTimer, priceFailureMessage, reopenPatch, startPatch, stepsLabel, taskDonePatch,
 } from './detail-helpers'
 
@@ -99,6 +99,13 @@ describe('items & steps helpers', () => {
   it('nextPosition is one past the max (0 when empty)', () => {
     expect(nextPosition([])).toBe(0)
     expect(nextPosition([{ position: 0 }, { position: 4 }, { position: 2 }])).toBe(5)
+  })
+  it('insertLog keeps logged_on desc order, newest first within a day', () => {
+    const logs = [{ id: 'a', logged_on: '2026-12-15' }, { id: 'b', logged_on: '2026-12-10' }]
+    expect(insertLog(logs, { id: 'n', logged_on: '2026-12-16' }).map((l) => l.id)).toEqual(['n', 'a', 'b'])
+    expect(insertLog(logs, { id: 'n', logged_on: '2026-12-12' }).map((l) => l.id)).toEqual(['a', 'n', 'b'])
+    expect(insertLog(logs, { id: 'n', logged_on: '2026-12-15' }).map((l) => l.id)).toEqual(['n', 'a', 'b'])
+    expect(insertLog(logs, { id: 'n', logged_on: '2026-01-01' }).map((l) => l.id)).toEqual(['a', 'b', 'n'])
   })
   it('stepsLabel counts done steps', () => {
     expect(stepsLabel([])).toBe('Steps')
