@@ -62,7 +62,7 @@ export function PreferencesForm({ initial, submitLabel, onSaved }: { initial: Pr
             <input type="radio" name="view" className="sr-only" checked={view === 'cards'} onChange={() => setView('cards')} />🃏 Cards
           </label>
           <label className={choice(view === 'bubbles')}>
-            <input type="radio" name="view" className="sr-only" checked={view === 'bubbles'} onChange={() => setView('bubbles')} />🫧 Bubbles
+            <input type="radio" name="view" className="sr-only" checked={view === 'bubbles'} onChange={() => setView('bubbles')} />🫧 Icons
           </label>
         </div>
       </fieldset>

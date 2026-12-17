@@ -1,6 +1,5 @@
 import Link from 'next/link'
-import { BudgetBar } from '@/components/ui/BudgetBar'
-import { ProgressRing } from '@/components/ui/ProgressRing'
+import { deadlineLabel, elapsedLabel } from '@/lib/domain/dates'
 import { daysUntil, formatMinutes, minutesSpent, progressPercent, spent } from '@/lib/domain/progress'
 import type { CosplaySummary, CosplayStatus } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
@@ -34,7 +33,11 @@ export function CosplayCard({ cosplay, coverUrl, onToggleFavourite, currency }: 
   const pct = progressPercent(cosplay.items, cosplay.status)
   const minutes = minutesSpent(cosplay.time_logs)
   const days = cosplay.deadline ? daysUntil(cosplay.deadline) : null
-  const urgent = days !== null && days < 14 && cosplay.status !== 'completed'
+  const dlLabel = deadlineLabel(cosplay.deadline, cosplay.status)
+  const urgent = dlLabel !== null && days !== null && days <= 7
+  const elapsed = elapsedLabel(cosplay.started_at, cosplay.finished_at, cosplay.status)
+  const spentAmt = spent(cosplay.items)
+  const money = (n: number) => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(n) } catch { return `${n}` } }
   const accent = cosplay.color ?? undefined
   return (
     <article className="sticker relative flex flex-col overflow-hidden" style={accent ? { borderColor: accent } : undefined}>
@@ -57,14 +60,30 @@ export function CosplayCard({ cosplay, coverUrl, onToggleFavourite, currency }: 
               {[cosplay.series, cosplay.variant].filter(Boolean).join(' · ') || 'No series yet'}
             </p>
           </div>
-          <ProgressRing value={pct} size={56} stroke={7} color={accent} label={`Progress ${Math.round(pct)}%`}>{Math.round(pct)}%</ProgressRing>
         </div>
-        <BudgetBar spent={spent(cosplay.items)} budget={cosplay.budget ?? 0} currency={currency} />
+        <div>
+          <div className="flex items-baseline justify-between">
+            <span className="font-display text-3xl font-bold leading-none">{Math.round(pct)}%</span>
+            <span className="text-xs font-semibold text-ink/60">progress</span>
+          </div>
+          <div
+            role="progressbar" aria-label={`Progress ${Math.round(pct)}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
+            className="mt-1.5 h-3 w-full overflow-hidden rounded-full bg-ink/10"
+          >
+            <div className="h-full rounded-full bg-candy transition-all motion-reduce:transition-none" style={{ width: `${Math.min(100, Math.max(0, pct))}%`, background: accent }} />
+          </div>
+        </div>
+        {(cosplay.budget !== null || spentAmt > 0) && (
+          <p className="text-xs text-ink/60">
+            💰 {money(spentAmt)}{cosplay.budget !== null ? ` of ${money(cosplay.budget)}` : ' spent'}
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
           <span className="rounded-full bg-lilac/25 px-2.5 py-1">⏱️ {formatMinutes(minutes)}</span>
-          {days !== null && (
+          {elapsed && <span className="rounded-full bg-butter/50 px-2.5 py-1">🗓️ {elapsed}</span>}
+          {dlLabel && (
             <span className={`rounded-full px-2.5 py-1 ${urgent ? 'bg-red-100 text-red-700' : 'bg-sky/30'}`}>
-              📅 {days < 0 ? `${-days}d overdue` : days === 0 ? 'Due today' : `${days}d left`}
+              📅 {dlLabel}
             </span>
           )}
         </div>

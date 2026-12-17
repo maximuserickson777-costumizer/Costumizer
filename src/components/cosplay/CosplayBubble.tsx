@@ -1,13 +1,15 @@
 import Link from 'next/link'
 import { ProgressRing } from '@/components/ui/ProgressRing'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { deadlineLabel } from '@/lib/domain/dates'
 import { progressPercent } from '@/lib/domain/progress'
 import { CosplayCover } from './CosplayCover'
 import type { CosplayItemProps } from './CosplayCard'
 
 export function CosplayBubble({ cosplay, coverUrl }: Omit<CosplayItemProps, 'onToggleFavourite'>) {
   const pct = Math.round(progressPercent(cosplay.items, cosplay.status))
-  const label = `${cosplay.character_name}${cosplay.series ? ` (${cosplay.series})` : ''} · ${pct}%`
+  const dl = deadlineLabel(cosplay.deadline, cosplay.status)
+  const label = `${cosplay.character_name}${cosplay.series ? ` (${cosplay.series})` : ''} · ${pct}%${dl ? ` · ${dl}` : ''}`
   return (
     <Tooltip label={label}>
       <Link

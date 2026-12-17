@@ -10,13 +10,15 @@ import { listCosplaySummaries, updateCosplay } from '@/lib/data/cosplays'
 import { listEvents } from '@/lib/data/events'
 import { getProfile } from '@/lib/data/profile'
 import {
-  DEFAULT_FILTERS, defaultDirection, filterCosplays, sortCosplays,
-  type ListFilters, type SortDir, type SortKey,
+  DEFAULT_CHIP_FILTERS, DEFAULT_SORTS, filterCosplaysChips, parseListState, sortCosplaysMulti,
+  type ChipFilters, type SortSpec,
 } from '@/lib/domain/sort-filter'
 import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { VIEW_KEY } from '@/components/settings/PreferencesForm'
 
+
+const LIST_KEY = 'cosplanner.list'
 
 export default function CosplaysPage() {
   const sb = useMemo(() => createClient(), [])
@@ -25,9 +27,9 @@ export default function CosplaysPage() {
   const [events, setEvents] = useState<ConEvent[]>([])
   const [currency, setCurrency] = useState('USD')
   const [error, setError] = useState<string | null>(null)
-  const [filters, setFilters] = useState<ListFilters>(DEFAULT_FILTERS)
-  const [sort, setSort] = useState<SortKey>('updated')
-  const [dir, setDir] = useState<SortDir>(defaultDirection('updated'))
+  const [filters, setFilters] = useState<ChipFilters>(DEFAULT_CHIP_FILTERS)
+  const [sorts, setSorts] = useState<SortSpec[]>(DEFAULT_SORTS)
+  const [listLoaded, setListLoaded] = useState(false)
   const [view, setView] = useState<ViewMode>('cards')
 
   useEffect(() => {
@@ -35,6 +37,23 @@ export default function CosplaysPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (saved === 'cards' || saved === 'bubbles') setView(saved)
   }, [])
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(LIST_KEY)
+      if (raw) {
+        const parsed = parseListState(JSON.parse(raw))
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setFilters(parsed.filters); setSorts(parsed.sorts)
+      }
+    } catch { /* bad JSON or private mode: keep defaults */ }
+    setListLoaded(true)
+  }, [])
+
+  useEffect(() => {
+    if (!listLoaded) return
+    try { localStorage.setItem(LIST_KEY, JSON.stringify({ filters, sorts })) } catch { /* private mode */ }
+  }, [filters, sorts, listLoaded])
 
   useEffect(() => {
     let cancelled = false
@@ -75,8 +94,8 @@ export default function CosplaysPage() {
   }, [sb, toast])
 
   const visible = useMemo(
-    () => (cosplays ? sortCosplays(filterCosplays(cosplays, filters), sort, dir) : []),
-    [cosplays, filters, sort, dir],
+    () => (cosplays ? sortCosplaysMulti(filterCosplaysChips(cosplays, filters), sorts) : []),
+    [cosplays, filters, sorts],
   )
 
   return (
@@ -97,7 +116,7 @@ export default function CosplaysPage() {
           {cosplays.length > 0 && (
             <ListControls
               cosplays={cosplays} events={events} filters={filters} onFilters={setFilters}
-              sort={sort} dir={dir} onSort={(k, d) => { setSort(k); setDir(d) }}
+              sorts={sorts} onSorts={setSorts}
               view={view} onView={changeView}
             />
           )}

@@ -14,7 +14,7 @@ export function SettingsForm({ initial }: { initial: PreferencesValues }) {
       <PreferencesForm
         initial={initial}
         submitLabel="Save settings"
-        onSaved={() => { toast({ title: 'Settings saved!', emoji: '💾' }); router.refresh() }}
+        onSaved={() => { toast({ title: 'Saved', emoji: '✨' }); router.push('/cosplays') }}
       />
       <form action={signOut} className="sticker !transform-none p-5">
         <Button type="submit" variant="secondary">Sign out 👋</Button>
