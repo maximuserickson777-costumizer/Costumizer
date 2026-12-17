@@ -15,8 +15,8 @@ import {
 } from '@/lib/domain/sort-filter'
 import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
+import { VIEW_KEY } from '@/components/settings/PreferencesForm'
 
-const VIEW_KEY = 'cosplanner.view'
 
 export default function CosplaysPage() {
   const sb = useMemo(() => createClient(), [])

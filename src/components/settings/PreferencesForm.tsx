@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input'
 import { updateProfile } from '@/lib/data/profile'
 import { createClient } from '@/lib/supabase/client'
 
+export const VIEW_KEY = 'cosplanner.view'
 export const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'NZD', 'MXN']
 
 export interface PreferencesValues {
@@ -30,7 +31,9 @@ export function PreferencesForm({ initial, submitLabel, onSaved }: { initial: Pr
     setSaving(true); setError(null)
     try {
       await updateProfile(sb, { display_name: name.trim() || null, currency, default_view: view, celebrations, onboarded: true })
-      try { localStorage.setItem('cosplanner.view', view) } catch { /* private mode */ }
+      if (view !== initial.default_view) {
+        try { localStorage.setItem(VIEW_KEY, view) } catch { /* private mode */ }
+      }
       onSaved()
     } catch {
       setError("Couldn't save your preferences. Please try again.")
