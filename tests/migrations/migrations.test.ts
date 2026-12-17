@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
-const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql']
+const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql']
 
 let db: PGlite
 
@@ -33,6 +33,14 @@ describe('migrations', () => {
     expect(r.rows).toEqual([{ onboarded: false, default_view: 'cards', celebrations: true }])
     await expect(db.query(`update public.profiles set default_view = 'grid' where id = $1`, [uid(1)])).rejects.toThrow()
     await db.query(`update public.profiles set default_view = 'bubbles' where id = $1`, [uid(1)])
+  })
+
+  it('adds category_order and item_steps', async () => {
+    const c = await db.query(`select column_name from information_schema.columns where table_name = 'cosplays' and column_name = 'category_order'`)
+    expect(c.rows).toHaveLength(1)
+    const t = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = 'item_steps'`)
+    expect(t.rows.map((r) => r.column_name)).toEqual(
+      expect.arrayContaining(['id', 'user_id', 'item_id', 'title', 'is_done', 'done_at', 'position']))
   })
 
   it('allows 10 MB cover uploads', async () => {
@@ -146,6 +154,23 @@ describe('row level security', () => {
     await expect(db.query(`insert into time_logs (cosplay_id, user_id, minutes) values ($1, $2, 5)`, [cA, B])).rejects.toThrow()
     await expect(db.query(`insert into cosplay_events (cosplay_id, event_id, user_id) values ($1, $2, $3)`, [cB, eA, B])).rejects.toThrow()
     await expect(db.query(`insert into cosplay_events (cosplay_id, event_id, user_id) values ($1, $2, $3)`, [cA, eB, B])).rejects.toThrow()
+  })
+
+  it('scopes item_steps to the owner and rejects cross-user inserts', async () => {
+    await db.exec('reset role')
+    const iA = '30000000-0000-0000-0000-0000000000a1'
+    const iB = '30000000-0000-0000-0000-0000000000b1'
+    await db.query(`insert into items (id, cosplay_id, user_id, name) values ($1, $2, $3, 'ia'), ($4, $5, $6, 'ib')`, [iA, cA, A, iB, cB, B])
+    await as(B)
+    await db.query(`insert into item_steps (item_id, user_id, title) values ($1, $2, 'mine')`, [iB, B])
+    await expect(db.query(`insert into item_steps (item_id, user_id, title) values ($1, $2, 'x')`, [iA, B])).rejects.toThrow()
+    await expect(db.query(`insert into item_steps (item_id, user_id, title) values ($1, $2, 'x')`, [iB, A])).rejects.toThrow()
+    await db.exec('reset role')
+    await db.query(`insert into item_steps (item_id, user_id, title) values ($1, $2, 'a-step')`, [iA, A])
+    await as(B)
+    const r = await db.query<{ title: string }>(`select title from item_steps`)
+    expect(r.rows).toEqual([{ title: 'mine' }])
+    await db.exec('reset role')
   })
 
   it('restricts storage writes to the own folder', async () => {

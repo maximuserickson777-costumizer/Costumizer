@@ -116,3 +116,119 @@ export function seriesOptions(list: CosplaySummary[]): string[] {
   }
   return [...seen.values()].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
 }
+
+// ---------------------------------------------------------------------------
+// Multi-select chips + multi-key sort (Round 3). Old Tab/ListFilters API above
+// stays until the list UI migrates.
+// ---------------------------------------------------------------------------
+
+export type StatusChip = 'ideas' | 'in_progress' | 'completed' | 'archived'
+export const STATUS_CHIPS: { key: StatusChip; label: string }[] = [
+  { key: 'ideas', label: 'Ideas' },
+  { key: 'in_progress', label: 'In progress' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'archived', label: 'Archived' },
+]
+
+export interface SortSpec { key: SortKey; dir: SortDir }
+export const DEFAULT_SORTS: SortSpec[] = [{ key: 'progress', dir: 'desc' }]
+
+/** Empty `statuses` = no status restriction (archived hidden unless 'archived' is selected). */
+export interface ChipFilters {
+  statuses: StatusChip[]
+  favouritesOnly: boolean
+  search: string
+  series: string | null
+  eventId: string | null
+  overBudgetOnly: boolean
+}
+
+export const DEFAULT_CHIP_FILTERS: ChipFilters = {
+  statuses: [], favouritesOnly: false, search: '', series: null, eventId: null, overBudgetOnly: false,
+}
+
+function chipOf(c: CosplaySummary): StatusChip {
+  if (c.is_archived) return 'archived'
+  return c.status === 'planning' ? 'ideas' : c.status
+}
+
+export function filterCosplaysChips(list: CosplaySummary[], f: ChipFilters): CosplaySummary[] {
+  const q = f.search.trim().toLowerCase()
+  const series = f.series?.toLowerCase() ?? null
+  return list.filter((c) => {
+    const chip = chipOf(c)
+    if (f.statuses.length === 0 ? chip === 'archived' : !f.statuses.includes(chip)) return false
+    if (f.favouritesOnly && !c.is_favourite) return false
+    if (q && !lc(c.character_name).includes(q) && !lc(c.series).includes(q)) return false
+    if (series !== null && lc(c.series) !== series) return false
+    if (f.eventId && !c.event_ids.includes(f.eventId)) return false
+    if (f.overBudgetOnly && !isOverBudget(c)) return false
+    return true
+  })
+}
+
+function compareValues(va: Value, vb: Value, sign: number): number {
+  if (va === null && vb === null) return 0
+  if (va === null) return 1
+  if (vb === null) return -1
+  if (va === vb) return 0
+  const cmp = typeof va === 'number' && typeof vb === 'number'
+    ? va - vb
+    : String(va).localeCompare(String(vb))
+  return sign * cmp
+}
+
+export function sortCosplaysMulti(list: CosplaySummary[], sorts: SortSpec[]): CosplaySummary[] {
+  const hasDeadline = list.some((c) => c.deadline)
+  const specs = (sorts.length ? sorts : DEFAULT_SORTS)
+    .filter((s) => s.key !== 'deadline' || hasDeadline)
+  return [...list].sort((a, b) => {
+    for (const s of specs) {
+      const cmp = compareValues(valueFor(a, s.key), valueFor(b, s.key), s.dir === 'asc' ? 1 : -1)
+      if (cmp !== 0) return cmp
+    }
+    return byName(a, b)
+  })
+}
+
+export function chipCounts(list: CosplaySummary[]): Record<StatusChip | 'favourites', number> {
+  const out = { ideas: 0, in_progress: 0, completed: 0, archived: 0, favourites: 0 }
+  for (const c of list) {
+    out[chipOf(c)]++
+    if (c.is_favourite && !c.is_archived) out.favourites++
+  }
+  return out
+}
+
+const SORT_KEYS = new Set<string>(SORT_OPTIONS.map((o) => o.key))
+const CHIP_KEYS = new Set<string>(STATUS_CHIPS.map((c) => c.key))
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
+
+/** Validates untrusted (e.g. localStorage JSON) state; anything invalid falls back to defaults. */
+export function parseListState(raw: unknown): { filters: ChipFilters; sorts: SortSpec[] } {
+  const r = isObj(raw) ? raw : {}
+  const f = isObj(r.filters) ? r.filters : r
+  const statuses = Array.isArray(f.statuses)
+    ? [...new Set(f.statuses.filter((s): s is StatusChip => typeof s === 'string' && CHIP_KEYS.has(s)))]
+    : []
+  const sorts: SortSpec[] = []
+  if (Array.isArray(r.sorts)) {
+    for (const s of r.sorts) {
+      if (!isObj(s) || typeof s.key !== 'string' || !SORT_KEYS.has(s.key)) continue
+      if (sorts.some((x) => x.key === s.key)) continue
+      sorts.push({ key: s.key as SortKey, dir: s.dir === 'asc' || s.dir === 'desc' ? s.dir : defaultDirection(s.key as SortKey) })
+    }
+  }
+  return {
+    filters: {
+      statuses,
+      favouritesOnly: f.favouritesOnly === true,
+      search: typeof f.search === 'string' ? f.search : '',
+      series: str(f.series),
+      eventId: str(f.eventId),
+      overBudgetOnly: f.overBudgetOnly === true,
+    },
+    sorts: sorts.length ? sorts : DEFAULT_SORTS.map((s) => ({ ...s })),
+  }
+}

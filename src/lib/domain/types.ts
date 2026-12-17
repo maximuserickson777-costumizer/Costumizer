@@ -32,6 +32,7 @@ export interface Cosplay {
   finished_at: string | null
   deadline: string | null
   color: string | null
+  category_order: string[] | null
   created_at: string | null
   updated_at: string | null
 }
@@ -52,6 +53,17 @@ export interface Item {
   notes: string | null
   position: number
   done_at: string | null
+  created_at: string | null
+}
+
+export interface ItemStep {
+  id: string
+  user_id: string
+  item_id: string
+  title: string
+  is_done: boolean
+  done_at: string | null
+  position: number
   created_at: string | null
 }
 

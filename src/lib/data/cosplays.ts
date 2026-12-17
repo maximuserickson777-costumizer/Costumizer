@@ -13,7 +13,7 @@ export type CosplayInput = {
 }
 
 export type CosplayPatch = Partial<
-  CosplayInput & Pick<Cosplay, 'status' | 'is_favourite' | 'is_archived' | 'started_at' | 'finished_at' | 'cover_image_path'>
+  CosplayInput & Pick<Cosplay, 'status' | 'is_favourite' | 'is_archived' | 'started_at' | 'finished_at' | 'cover_image_path' | 'category_order'>
 >
 
 export async function listCosplaySummaries(sb: SupabaseClient): Promise<CosplaySummary[]> {

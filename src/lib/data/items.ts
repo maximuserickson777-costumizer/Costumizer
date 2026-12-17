@@ -43,3 +43,16 @@ export async function deleteItem(sb: SupabaseClient, id: string): Promise<void> 
   const { error } = await sb.from('items').delete().eq('id', id)
   if (error) throw error
 }
+
+/** Persist drag-and-drop order. One update per row (small lists); throws on the first error. */
+export async function reorderItems(
+  sb: SupabaseClient,
+  updates: { id: string; category: ItemCategory; position: number }[],
+): Promise<void> {
+  const results = await Promise.all(
+    updates.map(({ id, category, position }) =>
+      sb.from('items').update({ category, position }).eq('id', id)),
+  )
+  const failed = results.find((r) => r.error)
+  if (failed?.error) throw failed.error
+}

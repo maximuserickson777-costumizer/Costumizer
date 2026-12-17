@@ -1,13 +1,14 @@
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_FILTERS, filterCosplays, sortCosplays, tabCounts, seriesOptions, defaultDirection,
+  DEFAULT_CHIP_FILTERS, DEFAULT_SORTS, filterCosplaysChips, sortCosplaysMulti, chipCounts, parseListState,
 } from './sort-filter'
 import type { CosplaySummary } from './types'
 
 const base: CosplaySummary = {
   id: '', user_id: 'u', character_name: '', series: null, variant: null, cover_image_path: null,
   notes: null, status: 'planning', is_favourite: false, is_archived: false, budget: null,
-  started_at: null, finished_at: null, deadline: null, color: null,
+  started_at: null, finished_at: null, deadline: null, color: null, category_order: null,
   created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
   items: [], time_logs: [], event_ids: [],
 }
@@ -87,5 +88,70 @@ describe('tabCounts / seriesOptions', () => {
   })
   it('unique series, case-insensitive sorted', () => {
     expect(seriesOptions(all)).toEqual(['Fate', 'JoJo', 'Konosuba'])
+  })
+})
+
+describe('chips filter', () => {
+  const ids = (l: CosplaySummary[]) => l.map((c) => c.id)
+  const all = [A, B, C, D]
+  it('hides archived by default, multi-select statuses', () => {
+    expect(ids(filterCosplaysChips(all, DEFAULT_CHIP_FILTERS))).toEqual(['a', 'b', 'c'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, statuses: ['ideas', 'completed'] }))).toEqual(['a', 'c'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, statuses: ['archived', 'in_progress'] }))).toEqual(['b', 'd'])
+  })
+  it('combines favourites with statuses and search', () => {
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, favouritesOnly: true }))).toEqual(['a'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, favouritesOnly: true, statuses: ['archived'] }))).toEqual(['d'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, search: 'fate' }))).toEqual(['a', 'c'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, overBudgetOnly: true }))).toEqual(['a'])
+  })
+  it('counts chips', () => {
+    expect(chipCounts(all)).toEqual({ ideas: 1, in_progress: 1, completed: 1, archived: 1, favourites: 1 })
+  })
+})
+
+describe('sortCosplaysMulti', () => {
+  const ids = (l: CosplaySummary[]) => l.map((c) => c.id)
+  it('defaults to progress desc when empty', () => {
+    expect(DEFAULT_SORTS).toEqual([{ key: 'progress', dir: 'desc' }])
+    expect(ids(sortCosplaysMulti([A, B, C], []))).toEqual(ids(sortCosplaysMulti([A, B, C], DEFAULT_SORTS)))
+    expect(ids(sortCosplaysMulti([A, B, C], []))).toEqual(['a', 'c', 'b']) // A,C at 100% (name tiebreak), B last
+  })
+  it('applies keys in order with tiebreak by later key then name', () => {
+    const x = { ...B, id: 'x', character_name: 'Beta', time_logs: [{ minutes: 5 }] }
+    const y = { ...B, id: 'y', character_name: 'Alpha', time_logs: [{ minutes: 500 }] }
+    expect(ids(sortCosplaysMulti([x, y], [{ key: 'progress', dir: 'desc' }, { key: 'time', dir: 'desc' }]))).toEqual(['y', 'x'])
+    expect(ids(sortCosplaysMulti([x, y], [{ key: 'progress', dir: 'desc' }]))).toEqual(['y', 'x'])
+  })
+  it('puts nulls last regardless of direction', () => {
+    expect(ids(sortCosplaysMulti([A, B, C], [{ key: 'deadline', dir: 'asc' }]))).toEqual(['c', 'a', 'b'])
+    expect(ids(sortCosplaysMulti([A, B, C], [{ key: 'deadline', dir: 'desc' }]))).toEqual(['a', 'c', 'b'])
+  })
+  it('skips deadline when nobody has one, falling through to next key', () => {
+    const l = [{ ...A, deadline: null }, { ...B }, { ...C, deadline: null }]
+    expect(ids(sortCosplaysMulti(l, [{ key: 'deadline', dir: 'asc' }, { key: 'time', dir: 'desc' }]))).toEqual(['b', 'a', 'c'])
+  })
+  it('does not mutate input', () => {
+    const l = [A, B, C]
+    sortCosplaysMulti(l, [{ key: 'name', dir: 'asc' }])
+    expect(ids(l)).toEqual(['a', 'b', 'c'])
+  })
+})
+
+describe('parseListState', () => {
+  it('falls back to defaults for junk', () => {
+    for (const raw of [null, undefined, 5, 'x', [], {}]) {
+      const r = parseListState(raw)
+      expect(r.filters).toEqual(DEFAULT_CHIP_FILTERS)
+      expect(r.sorts).toEqual(DEFAULT_SORTS)
+    }
+  })
+  it('keeps valid values, drops invalid', () => {
+    const r = parseListState({
+      filters: { statuses: ['ideas', 'bogus', 'ideas'], favouritesOnly: true, search: 'rin', series: '', eventId: 'e1', overBudgetOnly: 'yes' },
+      sorts: [{ key: 'name', dir: 'asc' }, { key: 'nope', dir: 'asc' }, { key: 'time', dir: 'sideways' }, { key: 'name', dir: 'desc' }],
+    })
+    expect(r.filters).toEqual({ statuses: ['ideas'], favouritesOnly: true, search: 'rin', series: null, eventId: 'e1', overBudgetOnly: false })
+    expect(r.sorts).toEqual([{ key: 'name', dir: 'asc' }, { key: 'time', dir: 'desc' }])
   })
 })
