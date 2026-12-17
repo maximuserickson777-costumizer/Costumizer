@@ -73,9 +73,9 @@ export function CosplayCard({ cosplay, coverUrl, onToggleFavourite, currency }: 
             <div className="h-full rounded-full bg-candy transition-all motion-reduce:transition-none" style={{ width: `${Math.min(100, Math.max(0, pct))}%`, background: accent }} />
           </div>
         </div>
-        {(cosplay.budget !== null || spentAmt > 0) && (
+        {(cosplay.budget || spentAmt > 0) && (
           <p className="text-xs text-ink/60">
-            💰 {money(spentAmt)}{cosplay.budget !== null ? ` of ${money(cosplay.budget)}` : ' spent'}
+            💰 {money(spentAmt)}{cosplay.budget ? ` of ${money(cosplay.budget)}` : ' spent'}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">

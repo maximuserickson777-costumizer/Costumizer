@@ -27,7 +27,7 @@ export function ListControls({ cosplays, events, filters, onFilters, sorts, onSo
   const toggleStatus = (k: StatusChip) =>
     set({ statuses: filters.statuses.includes(k) ? filters.statuses.filter((x) => x !== k) : [...filters.statuses, k] })
   const toggleSort = (k: SortKey) =>
-    onSorts(sorts.some((s) => s.key === k) ? sorts.filter((s) => s.key !== k) : [...sorts, { key: k, dir: defaultDirection(k) }])
+    onSorts(sorts.some((s) => s.key === k) ? (sorts.length > 1 ? sorts.filter((s) => s.key !== k) : sorts) : [...sorts, { key: k, dir: defaultDirection(k) }])
   const flipSort = (k: SortKey) => onSorts(sorts.map((s) => (s.key === k ? { ...s, dir: s.dir === 'asc' ? 'desc' : 'asc' } : s)))
   const reset = () => { onFilters(DEFAULT_CHIP_FILTERS); onSorts(DEFAULT_SORTS.map((s) => ({ ...s }))) }
   return (
@@ -53,7 +53,7 @@ export function ListControls({ cosplays, events, filters, onFilters, sorts, onSo
           const on = idx >= 0
           return (
             <span key={o.key} className="inline-flex items-center gap-1">
-              <button type="button" aria-pressed={on} onClick={() => toggleSort(o.key)} className={chipCls(on)}>
+              <button type="button" aria-pressed={on} aria-label={on ? `${o.label}, sort ${idx + 1}` : undefined} onClick={() => toggleSort(o.key)} className={chipCls(on)}>
                 {on && <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-ink text-xs text-white">{idx + 1}</span>}
                 {o.label}
               </button>
@@ -61,7 +61,7 @@ export function ListControls({ cosplays, events, filters, onFilters, sorts, onSo
                 <button
                   type="button" onClick={() => flipSort(o.key)}
                   aria-label={`Sort direction for ${o.label}: ${sorts[idx].dir === 'asc' ? 'ascending' : 'descending'}`}
-                  className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm font-bold hover:bg-lilac/30 focus-visible:outline-2 focus-visible:outline-ink"
+                  className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-sm font-bold hover:bg-lilac/30 focus-visible:outline-2 focus-visible:outline-ink"
                 >
                   <span aria-hidden="true">{sorts[idx].dir === 'asc' ? '↑' : '↓'}</span>
                 </button>
