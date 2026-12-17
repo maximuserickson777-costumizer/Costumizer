@@ -10,7 +10,12 @@ export default async function SettingsPage() {
   return (
     <div className="mx-auto flex max-w-lg flex-col gap-6">
       <h1 className="font-display text-3xl font-semibold">Settings ⚙️</h1>
-      <SettingsForm initialName={profile?.display_name ?? ''} initialCurrency={profile?.currency || 'USD'} />
+      <SettingsForm initial={{
+        display_name: profile?.display_name ?? '',
+        currency: profile?.currency || 'USD',
+        default_view: profile?.default_view ?? 'cards',
+        celebrations: profile?.celebrations ?? true,
+      }} />
     </div>
   )
 }

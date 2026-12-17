@@ -22,14 +22,14 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   const sb = await createClient()
   const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name }, emailRedirectTo } })
   if (error) return { error: error.message }
-  if (data.session) redirect('/dashboard')
+  if (data.session) redirect('/welcome')
   return { message: 'Check your email ✉️' }
 }
 
 export async function signIn(_prev: AuthState, formData: FormData): Promise<AuthState> {
   const email = String(formData.get('email') ?? '').trim()
   const password = String(formData.get('password') ?? '')
-  const next = safeNext(String(formData.get('next') ?? ''))
+  const next = safeNext(String(formData.get('next') ?? ''), '/cosplays')
   if (!email || !password) return { error: 'Please enter your email and password.' }
 
   const sb = await createClient()

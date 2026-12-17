@@ -1,13 +1,13 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { createContext, useCallback, useContext, useMemo, useRef, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { getUserStats } from '@/lib/data/stats'
 import { computeXp, newlyEarned } from '@/lib/domain/gamification'
 import type { UserStats } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
-import { celebrate } from './celebrate'
+import { celebrate, setCelebrationsEnabled } from './celebrate'
 
 type Celebrate = { afterChange: () => Promise<void> }
 const CelebrationContext = createContext<Celebrate>({ afterChange: async () => {} })
@@ -17,9 +17,10 @@ export function useCelebrate(): Celebrate {
 }
 
 /** Must be mounted inside ToastProvider. Re-reads stats after a change and toasts level-ups and new badges. */
-export function CelebrationProvider({ initialStats, children }: { initialStats: UserStats; children: ReactNode }) {
+export function CelebrationProvider({ initialStats, celebrations = true, children }: { initialStats: UserStats; celebrations?: boolean; children: ReactNode }) {
   const { toast } = useToast()
   const router = useRouter()
+  useEffect(() => { setCelebrationsEnabled(celebrations) }, [celebrations])
   const last = useRef<UserStats>(initialStats)
   const chain = useRef<Promise<void>>(Promise.resolve())
 

@@ -1,8 +1,12 @@
 const COLORS = ['#ff8fc7', '#b8a4ff', '#8fe3c8', '#8fd3ff', '#ffe08f', '#ffb38f']
 
+let enabled = true
+/** Turn confetti on/off (user preference). Toasts are unaffected. */
+export function setCelebrationsEnabled(on: boolean) { enabled = on }
+
 /** Pastel confetti. Silent when the user prefers reduced motion or outside a browser. */
 export async function celebrate(kind: 'small' | 'big'): Promise<void> {
-  if (typeof window === 'undefined') return
+  if (typeof window === 'undefined' || !enabled) return
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
   const { default: confetti } = await import('canvas-confetti')
   const base = { colors: COLORS, disableForReducedMotion: true, zIndex: 100 }

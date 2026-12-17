@@ -1,4 +1,4 @@
-export const PROTECTED_PREFIXES = ['/dashboard', '/cosplays', '/events', '/settings']
+export const PROTECTED_PREFIXES = ['/dashboard', '/cosplays', '/events', '/settings', '/welcome']
 export const AUTH_PATHS = ['/login', '/signup']
 
 function matches(pathname: string, base: string) {
@@ -19,7 +19,7 @@ export function authRedirectUrl(next: string | null | undefined, base: string | 
 }
 
 /** Only allow same-site relative redirects. */
-export function safeNext(next: string | null | undefined, fallback = '/dashboard'): string {
+export function safeNext(next: string | null | undefined, fallback = '/cosplays'): string {
   if (!next || /[\u0000-\u001f\u007f]/.test(next) || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return fallback
   return next
 }

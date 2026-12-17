@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { LayoutDashboard, Shirt, CalendarHeart, Settings, LogOut } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
@@ -8,11 +10,12 @@ import { computeXp, levelFor } from '@/lib/domain/gamification'
 import { signOut } from '../(auth)/actions'
 import { ToastProvider } from '@/components/ui/Toast'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { needsOnboarding } from '@/lib/domain/onboarding'
 import { CelebrationProvider } from '@/components/fun/CelebrationProvider'
 
 const NAV = [
-  { href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { href: '/cosplays', label: 'Cosplays', Icon: Shirt },
+  { href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { href: '/events', label: 'Events', Icon: CalendarHeart },
   { href: '/settings', label: 'Settings', Icon: Settings },
 ]
@@ -20,14 +23,16 @@ const NAV = [
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const sb = await createClient()
   const [profile, stats] = await Promise.all([getProfile(sb), getUserStats(sb)])
+  const pathname = (await headers()).get('x-pathname') ?? '/cosplays'
+  if (needsOnboarding(profile, pathname)) redirect('/welcome')
   const lvl = levelFor(computeXp(stats))
 
   return (
     <ToastProvider>
-      <CelebrationProvider initialStats={stats}>
+      <CelebrationProvider initialStats={stats} celebrations={profile.celebrations}>
       <header className="sticky top-0 z-40 border-b-2 border-ink/10 bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-          <Link href="/dashboard" className="font-display text-xl font-bold">Cosplanner ✨</Link>
+          <Link href="/cosplays" className="font-display text-xl font-bold">Cosplanner ✨</Link>
           <nav aria-label="Main" className="ml-4 hidden gap-1 md:flex">
             {NAV.map(({ href, label }) => (
               <Link key={href} href={href} className="rounded-full px-3 py-1.5 font-display hover:bg-lilac/30">{label}</Link>
