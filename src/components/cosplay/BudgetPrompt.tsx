@@ -29,7 +29,7 @@ function BudgetPromptForm({ currency, onSave, onDismiss }: Pick<BudgetPromptProp
   async function submit(e: FormEvent) {
     e.preventDefault()
     const n = Number(value)
-    if (value.trim() === '' || !Number.isFinite(n) || n < 0) { setError('Enter a positive amount 💰'); return }
+    if (value.trim() === '' || !Number.isFinite(n) || n < 0) { setError('Enter an amount of 0 or more 💰'); return }
     setError(undefined)
     setSaving(true)
     try { await onSave(n) } catch { setError("Couldn't save that — try again"); setSaving(false) }
