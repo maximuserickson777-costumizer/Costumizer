@@ -39,7 +39,7 @@ export function CoverUpload({ file, onChange, name }: { file: File | null; onCha
               onChange(f)
             }}
           />
-          <p className="text-xs text-ink/60">Images only, up to 5 MB.</p>
+          <p className="text-xs text-ink/60">Images only, up to 10 MB.</p>
           {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         </div>
       </div>

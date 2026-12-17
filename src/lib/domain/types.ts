@@ -11,6 +11,9 @@ export interface Profile {
   avatar_url: string | null
   currency: string
   created_at: string | null
+  onboarded: boolean
+  default_view: 'cards' | 'bubbles'
+  celebrations: boolean
 }
 
 export interface Cosplay {

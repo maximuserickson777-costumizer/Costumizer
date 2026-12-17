@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
-const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql']
+const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql']
 
 let db: PGlite
 
@@ -26,6 +26,18 @@ describe('migrations', () => {
     const r = await db.query<{ display_name: string; currency: string }>(
       `select display_name, currency from public.profiles where id = $1`, [uid(1)])
     expect(r.rows).toEqual([{ display_name: 'Rin', currency: 'USD' }])
+  })
+
+  it('adds preference columns with defaults and a view check', async () => {
+    const r = await db.query(`select onboarded, default_view, celebrations from public.profiles where id = $1`, [uid(1)])
+    expect(r.rows).toEqual([{ onboarded: false, default_view: 'cards', celebrations: true }])
+    await expect(db.query(`update public.profiles set default_view = 'grid' where id = $1`, [uid(1)])).rejects.toThrow()
+    await db.query(`update public.profiles set default_view = 'bubbles' where id = $1`, [uid(1)])
+  })
+
+  it('allows 10 MB cover uploads', async () => {
+    const r = await db.query(`select file_size_limit::int as n from storage.buckets where id = 'cosplay-covers'`)
+    expect(r.rows).toEqual([{ n: 10485760 }])
   })
 
   it('computes user_stats', async () => {

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Profile } from '@/lib/domain/types'
 
-const FALLBACK: Profile = { id: '', display_name: null, avatar_url: null, currency: 'USD', created_at: null }
+const FALLBACK: Profile = { id: '', display_name: null, avatar_url: null, currency: 'USD', created_at: null, onboarded: true, default_view: 'cards', celebrations: true }
 
 export async function getProfile(sb: SupabaseClient): Promise<Profile> {
   try {
@@ -15,7 +15,7 @@ export async function getProfile(sb: SupabaseClient): Promise<Profile> {
   }
 }
 
-export async function updateProfile(sb: SupabaseClient, patch: Partial<Pick<Profile, 'display_name' | 'currency'>>) {
+export async function updateProfile(sb: SupabaseClient, patch: Partial<Pick<Profile, 'display_name' | 'currency' | 'onboarded' | 'default_view' | 'celebrations'>>) {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) throw new Error('Not signed in')
   const { data, error } = await sb.from('profiles').update(patch).eq('id', user.id).select().single()

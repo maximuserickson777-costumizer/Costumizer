@@ -19,7 +19,7 @@ import { createClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
-const FALLBACK_PROFILE: Profile = { id: '', display_name: null, avatar_url: null, currency: 'USD', created_at: null }
+const FALLBACK_PROFILE: Profile = { id: '', display_name: null, avatar_url: null, currency: 'USD', created_at: null, onboarded: true, default_view: 'cards', celebrations: true }
 
 const LINES = [
   'Every stitch counts — you’re doing amazing!',

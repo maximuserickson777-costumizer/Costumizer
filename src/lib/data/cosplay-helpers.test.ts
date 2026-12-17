@@ -26,8 +26,10 @@ describe('cover helpers', () => {
   it('validates type and size', () => {
     expect(validateCoverFile({ type: 'image/png', size: 100 })).toBeNull()
     expect(validateCoverFile({ type: 'application/pdf', size: 100 })).toMatch(/image/)
-    expect(validateCoverFile({ type: 'image/png', size: MAX_COVER_BYTES + 1 })).toMatch(/5 MB/)
+    expect(validateCoverFile({ type: 'image/png', size: MAX_COVER_BYTES + 1 })).toBe('That image is over 10 MB — try a smaller one 📸')
     expect(validateCoverFile({ type: 'image/png', size: MAX_COVER_BYTES })).toBeNull()
+    expect(validateCoverFile({ type: 'image/png', size: 8 * 1024 * 1024 })).toBeNull()
+    expect(validateCoverFile({ type: 'image/png', size: 11 * 1024 * 1024 })).toMatch(/10 MB/)
   })
   it('validates lifecycle dates', () => {
     expect(validateLifecycleDates('in_progress', '2026-01-01', null)).toBeNull()

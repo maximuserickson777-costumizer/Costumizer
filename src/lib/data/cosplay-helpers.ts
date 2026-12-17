@@ -1,6 +1,6 @@
 import type { Cosplay, CosplaySummary } from '@/lib/domain/types'
 
-export const MAX_COVER_BYTES = 5 * 1024 * 1024
+export const MAX_COVER_BYTES = 10 * 1024 * 1024
 export const COVER_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 type SummaryRow = Cosplay & {
@@ -36,7 +36,7 @@ export function buildCoverPath(userId: string, cosplayId: string, file: { name: 
 /** Returns an error message, or null when the file is acceptable. */
 export function validateCoverFile(file: { type: string; size: number }): string | null {
   if (!COVER_TYPES.includes(file.type)) return 'Please choose a JPG, PNG, WebP or GIF image 🖼️'
-  if (file.size > MAX_COVER_BYTES) return 'That picture is over 5 MB — try a smaller one 📏'
+  if (file.size > MAX_COVER_BYTES) return 'That image is over 10 MB — try a smaller one 📸'
   return null
 }
 
