@@ -23,6 +23,7 @@ const NAV = [
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const sb = await createClient()
   const [profile, stats] = await Promise.all([getProfile(sb), getUserStats(sb)])
+  // Defensive: /welcome lives outside the (app) group, so this guard never runs there; kept as a safeguard.
   const pathname = (await headers()).get('x-pathname') ?? '/cosplays'
   if (needsOnboarding(profile, pathname)) redirect('/welcome')
   const lvl = levelFor(computeXp(stats))

@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { isAuthPath, authRedirectUrl, isProtectedPath } from './routes'
 
 export async function updateSession(request: NextRequest) {
+  // Defensive plumbing for the (app) layout's onboarding guard (welcome is outside that group).
   request.headers.set('x-pathname', request.nextUrl.pathname)
   let response = NextResponse.next({ request })
 

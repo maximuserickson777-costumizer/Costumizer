@@ -48,7 +48,7 @@ export default function CosplaysPage() {
         if (cancelled) return
         setCosplays(list)
         setCurrency(profile.currency)
-        try { if (!localStorage.getItem(VIEW_KEY)) setView(profile.default_view) } catch { /* private mode */ }
+        try { if (!localStorage.getItem(VIEW_KEY)) setView(profile.default_view ?? 'cards') } catch { /* private mode */ }
         setEvents(evs)
       } catch {
         if (!cancelled) setError("We couldn't load your cosplays. The database might not be set up yet — check that the migrations have been run, then refresh. 🧵")

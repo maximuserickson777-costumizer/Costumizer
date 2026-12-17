@@ -19,8 +19,8 @@ export default async function WelcomePage() {
       <WelcomeForm initial={{
         display_name: profile.display_name ?? '',
         currency: profile.currency || 'USD',
-        default_view: profile.default_view,
-        celebrations: profile.celebrations,
+        default_view: profile.default_view ?? 'cards',
+        celebrations: profile.celebrations ?? true,
       }} />
     </main>
   )

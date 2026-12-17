@@ -31,12 +31,14 @@ export function PreferencesForm({ initial, submitLabel, onSaved }: { initial: Pr
     setSaving(true); setError(null)
     try {
       await updateProfile(sb, { display_name: name.trim() || null, currency, default_view: view, celebrations, onboarded: true })
-      if (view !== initial.default_view) {
-        try { localStorage.setItem(VIEW_KEY, view) } catch { /* private mode */ }
-      }
+      try { localStorage.setItem(VIEW_KEY, view) } catch { /* private mode */ }
       onSaved()
-    } catch {
-      setError("Couldn't save your preferences. Please try again.")
+    } catch (err) {
+      const e = err as { code?: string; message?: string } | null
+      const missingColumn = e?.code === 'PGRST204' || e?.code === '42703' || /column/i.test(e?.message ?? '')
+      setError(missingColumn
+        ? "Couldn't save — has 0004_preferences.sql been run in the Supabase SQL editor?"
+        : "Couldn't save your preferences. Please try again.")
       setSaving(false)
     }
   }
