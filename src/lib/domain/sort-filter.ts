@@ -180,8 +180,9 @@ function compareValues(va: Value, vb: Value, sign: number): number {
 
 export function sortCosplaysMulti(list: CosplaySummary[], sorts: SortSpec[]): CosplaySummary[] {
   const hasDeadline = list.some((c) => c.deadline)
-  const specs = (sorts.length ? sorts : DEFAULT_SORTS)
+  const active = (sorts.length ? sorts : DEFAULT_SORTS)
     .filter((s) => s.key !== 'deadline' || hasDeadline)
+  const specs = active.length ? active : DEFAULT_SORTS
   return [...list].sort((a, b) => {
     for (const s of specs) {
       const cmp = compareValues(valueFor(a, s.key), valueFor(b, s.key), s.dir === 'asc' ? 1 : -1)
@@ -195,6 +196,7 @@ export function chipCounts(list: CosplaySummary[]): Record<StatusChip | 'favouri
   const out = { ideas: 0, in_progress: 0, completed: 0, archived: 0, favourites: 0 }
   for (const c of list) {
     out[chipOf(c)]++
+    // Excludes archived so the count matches the default (non-archived) view.
     if (c.is_favourite && !c.is_archived) out.favourites++
   }
   return out

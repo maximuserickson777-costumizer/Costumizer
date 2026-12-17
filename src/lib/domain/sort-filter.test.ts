@@ -131,6 +131,10 @@ describe('sortCosplaysMulti', () => {
     const l = [{ ...A, deadline: null }, { ...B }, { ...C, deadline: null }]
     expect(ids(sortCosplaysMulti(l, [{ key: 'deadline', dir: 'asc' }, { key: 'time', dir: 'desc' }]))).toEqual(['b', 'a', 'c'])
   })
+  it('falls back to progress desc when deadline is the only key and nobody has one', () => {
+    const l = [{ ...B }, { ...A, deadline: null }]
+    expect(ids(sortCosplaysMulti(l, [{ key: 'deadline', dir: 'asc' }]))).toEqual(['a', 'b'])
+  })
   it('does not mutate input', () => {
     const l = [A, B, C]
     sortCosplaysMulti(l, [{ key: 'name', dir: 'asc' }])
