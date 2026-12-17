@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  applyPriceResult, completePatch, elapsedMinutes, formatClock, itemStatusPatch, manualMinutes,
-  parseTimer, priceFailureMessage, reopenPatch, startPatch, taskDonePatch,
+  applyPriceResult, checkedStatus, completePatch, nextPosition, elapsedMinutes, formatClock, itemStatusPatch, manualMinutes,
+  parseTimer, priceFailureMessage, reopenPatch, startPatch, stepsLabel, taskDonePatch,
 } from './detail-helpers'
 
 const NOW = new Date(2026, 11, 16, 10, 0, 0)
@@ -24,6 +24,11 @@ describe('lifecycle', () => {
   it('complete stamps today and keeps started_at', () => {
     expect(completePatch({ started_at: '2026-11-01' }, NOW)).toEqual({ status: 'completed', finished_at: '2026-12-16', started_at: '2026-11-01' })
     expect(completePatch({ started_at: null }, NOW).started_at).toBe('2026-12-16')
+  })
+  it('start uses a chosen date', () => expect(startPatch('2026-12-01')).toEqual({ status: 'in_progress', started_at: '2026-12-01' }))
+  it('complete uses a chosen date and falls back to it for a missing start', () => {
+    expect(completePatch({ started_at: '2026-11-01' }, '2026-12-10')).toEqual({ status: 'completed', finished_at: '2026-12-10', started_at: '2026-11-01' })
+    expect(completePatch({ started_at: null }, '2026-12-10')).toEqual({ status: 'completed', finished_at: '2026-12-10', started_at: '2026-12-10' })
   })
   it('reopen clears finished_at', () => expect(reopenPatch()).toEqual({ status: 'in_progress', finished_at: null }))
 })
@@ -83,5 +88,20 @@ describe('applyPriceResult', () => {
   it('covers every reason', () => {
     for (const k of ['blocked', 'no_price', 'timeout', 'invalid_url', 'unauthorized', 'fetch_failed'] as const)
       expect(priceFailureMessage(k)).toBeTruthy()
+  })
+})
+
+describe('items & steps helpers', () => {
+  it('checkmark maps to done/todo', () => {
+    expect(checkedStatus(true)).toBe('done')
+    expect(checkedStatus(false)).toBe('todo')
+  })
+  it('nextPosition is one past the max (0 when empty)', () => {
+    expect(nextPosition([])).toBe(0)
+    expect(nextPosition([{ position: 0 }, { position: 4 }, { position: 2 }])).toBe(5)
+  })
+  it('stepsLabel counts done steps', () => {
+    expect(stepsLabel([])).toBe('Steps')
+    expect(stepsLabel([{ is_done: true }, { is_done: false }, { is_done: true }])).toBe('Steps (2/3)')
   })
 })

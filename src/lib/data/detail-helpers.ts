@@ -18,17 +18,34 @@ export const TASK_XP = 3
 // ---------- Lifecycle ----------
 type LifecyclePatch = Partial<Pick<Cosplay, 'status' | 'started_at' | 'finished_at'>>
 
-export function startPatch(now: Date = new Date()): LifecyclePatch {
-  return { status: 'in_progress', started_at: todayLocal(now) }
+/** `on` is the user-chosen start date (YYYY-MM-DD) or a Date (local day used). */
+export function startPatch(on: string | Date = new Date()): LifecyclePatch {
+  return { status: 'in_progress', started_at: typeof on === 'string' ? on : todayLocal(on) }
 }
 
-export function completePatch(c: Pick<Cosplay, 'started_at'>, now: Date = new Date()): LifecyclePatch {
-  const today = todayLocal(now)
-  return { status: 'completed', finished_at: today, started_at: c.started_at ?? today }
+/** `on` is the user-chosen finish date; a missing start date falls back to the finish date. */
+export function completePatch(c: Pick<Cosplay, 'started_at'>, on: string | Date = new Date()): LifecyclePatch {
+  const day = typeof on === 'string' ? on : todayLocal(on)
+  return { status: 'completed', finished_at: day, started_at: c.started_at ?? day }
 }
 
 export function reopenPatch(): LifecyclePatch {
   return { status: 'in_progress', finished_at: null }
+}
+
+// ---------- Items & steps ----------
+/** Status for the item checkmark: checked → done, unchecked → todo. */
+export const checkedStatus = (checked: boolean): ItemStatus => (checked ? 'done' : 'todo')
+
+/** Position for a new row appended to a category (or list): one past the current maximum. */
+export function nextPosition(rows: { position: number }[]): number {
+  return rows.reduce((max, r) => Math.max(max, r.position + 1), 0)
+}
+
+/** "Steps (2/5)", or just "Steps" when there are none. */
+export function stepsLabel(steps: { is_done: boolean }[]): string {
+  if (steps.length === 0) return 'Steps'
+  return `Steps (${steps.filter((s) => s.is_done).length}/${steps.length})`
 }
 
 // ---------- Timer ----------

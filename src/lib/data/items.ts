@@ -13,12 +13,15 @@ export type ItemInput = {
   price: number | null
   quantity: number
   notes: string | null
+  /** Order within the category; omitted → DB default 0. */
+  position?: number
 }
 
 export type ItemPatch = Partial<Omit<ItemInput, 'cosplay_id'> & Pick<Item, 'status'>>
 
 export async function listItems(sb: SupabaseClient, cosplayId: string): Promise<Item[]> {
-  const { data, error } = await sb.from('items').select('*').eq('cosplay_id', cosplayId).order('created_at', { ascending: true })
+  const { data, error } = await sb.from('items').select('*').eq('cosplay_id', cosplayId)
+    .order('position', { ascending: true }).order('created_at', { ascending: true })
   if (error) throw error
   return (data ?? []) as Item[]
 }

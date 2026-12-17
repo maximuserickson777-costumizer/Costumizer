@@ -8,15 +8,17 @@ import { celebrate } from '@/components/fun/celebrate'
 import { useCelebrate } from '@/components/fun/CelebrationProvider'
 import { updateCosplay } from '@/lib/data/cosplays'
 import {
-  completePatch, itemXp, reopenPatch, startPatch, TASK_XP,
+  completePatch, itemXp, nextPosition, reopenPatch, startPatch, TASK_XP,
 } from '@/lib/data/detail-helpers'
 import { assignCosplay, unassignCosplay } from '@/lib/data/events'
-import { createItem, deleteItem, updateItem, type ItemPatch } from '@/lib/data/items'
+import { createStep, deleteStep, updateStep } from '@/lib/data/item-steps'
+import { createItem, deleteItem, reorderItems, updateItem, type ItemPatch } from '@/lib/data/items'
 import { coverUrl, uploadCover } from '@/lib/data/storage'
 import { createTask, deleteTask, updateTask } from '@/lib/data/tasks'
 import { createTimeLog, deleteTimeLog } from '@/lib/data/time-logs'
 import { deleteCosplay } from '@/lib/data/cosplays'
-import type { ConEvent, Cosplay, Item, Task, TimeLog } from '@/lib/domain/types'
+import type { OrderUpdate } from '@/lib/domain/item-order'
+import type { ConEvent, Cosplay, Item, ItemCategory, ItemStep, Task, TimeLog } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { shouldPromptBudget } from '@/lib/domain/budget'
 import { AddItemForm, type ItemFormValues } from './AddItemForm'
@@ -30,6 +32,7 @@ import { TimeTracker } from './TimeTracker'
 export type CosplayDetailProps = {
   initialCosplay: Cosplay
   initialItems: Item[]
+  initialSteps: ItemStep[]
   initialTasks: Task[]
   initialLogs: TimeLog[]
   events: ConEvent[]
@@ -46,6 +49,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [cosplay, setCosplay] = useState(props.initialCosplay)
   const [cover, setCover] = useState(props.initialCoverUrl)
   const [items, setItems] = useState(props.initialItems)
+  const [steps, setSteps] = useState(props.initialSteps)
   const [tasks, setTasks] = useState(props.initialTasks)
   const [logs, setLogs] = useState(props.initialLogs)
   const [assigned, setAssigned] = useState(props.assignedEventIds)
@@ -54,6 +58,11 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [budgetOpen, setBudgetOpen] = useState(false)
   const [budgetDismissed, setBudgetDismissed] = useState(false)
   const { currency } = props
+  const stepsByItem = useMemo(() => {
+    const map: Record<string, ItemStep[]> = {}
+    for (const st of [...steps].sort((a, b) => a.position - b.position)) (map[st.item_id] ??= []).push(st)
+    return map
+  }, [steps])
   const fail = (what: string) => toast({ title: `Couldn't ${what} — try again`, emoji: '😿' })
 
   // ----- lifecycle -----
@@ -95,7 +104,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
   // ----- items -----
   async function addItem(values: ItemFormValues) {
     const countBefore = items.length
-    const created = await createItem(sb, { ...values, cosplay_id: cosplay.id })
+    const position = nextPosition(items.filter((i) => i.category === values.category))
+    const created = await createItem(sb, { ...values, cosplay_id: cosplay.id, position })
     setItems((prev) => [...prev, created])
     if (shouldPromptBudget(cosplay.budget, countBefore, budgetDismissed)) setBudgetOpen(true)
     toast({ title: `${created.name} added`, emoji: '🧵' })
@@ -104,7 +114,10 @@ export function CosplayDetail(props: CosplayDetailProps) {
 
   async function saveItemEdit(values: ItemFormValues) {
     if (!editingItem) return
-    const saved = await updateItem(sb, editingItem.id, values)
+    // Changing category in the edit form drops the item at the end of its new group.
+    const moved = values.category !== editingItem.category
+    const patch = moved ? { ...values, position: nextPosition(items.filter((i) => i.category === values.category)) } : values
+    const saved = await updateItem(sb, editingItem.id, patch)
     setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
     setEditingItem(null)
     void afterChange()
@@ -133,7 +146,57 @@ export function CosplayDetail(props: CosplayDetailProps) {
   async function removeItem(item: Item) {
     const before = items
     setItems((prev) => prev.filter((i) => i.id !== item.id))
-    try { await deleteItem(sb, item.id); void afterChange() } catch { setItems(before); fail('delete that item') }
+    try {
+      await deleteItem(sb, item.id)
+      setSteps((prev) => prev.filter((st) => st.item_id !== item.id)) // steps cascade in the DB
+      void afterChange()
+    } catch { setItems(before); fail('delete that item') }
+  }
+
+  async function reorder(next: Item[], updates: OrderUpdate[]) {
+    const before = items
+    setItems(next)
+    try { await reorderItems(sb, updates) } catch {
+      setItems(before)
+      toast({ title: "Couldn't save the new order — put it back for you", emoji: '🧶' })
+    }
+  }
+
+  async function reorderCategories(order: ItemCategory[]) {
+    const before = cosplay
+    setCosplay({ ...cosplay, category_order: order })
+    try { setCosplay(await updateCosplay(sb, cosplay.id, { category_order: order })) } catch {
+      setCosplay(before)
+      toast({ title: "Couldn't save the category order — put it back for you", emoji: '🧶' })
+    }
+  }
+
+  // ----- item steps -----
+  async function addStep(item: Item, title: string) {
+    try {
+      const created = await createStep(sb, { item_id: item.id, title, position: nextPosition(stepsByItem[item.id] ?? []) })
+      setSteps((prev) => [...prev, created])
+    } catch { fail('add that step'); throw new Error('step') }
+  }
+
+  async function toggleStep(step: ItemStep) {
+    const next = !step.is_done
+    setSteps((prev) => prev.map((st) => (st.id === step.id ? { ...st, is_done: next } : st)))
+    try {
+      const saved = await updateStep(sb, step.id, { is_done: next })
+      setSteps((prev) => prev.map((st) => (st.id === saved.id ? saved : st)))
+    } catch {
+      setSteps((prev) => prev.map((st) => (st.id === step.id ? step : st)))
+      fail('update that step')
+    }
+  }
+
+  async function removeStep(step: ItemStep) {
+    setSteps((prev) => prev.filter((st) => st.id !== step.id))
+    try { await deleteStep(sb, step.id) } catch {
+      setSteps((prev) => [...prev, step])
+      fail('delete that step')
+    }
   }
 
   function dismissBudget() { setBudgetOpen(false); setBudgetDismissed(true) }
@@ -145,9 +208,9 @@ export function CosplayDetail(props: CosplayDetailProps) {
   }
 
   // ----- tasks -----
-  async function addTask(title: string, due: string | null) {
+  async function addTask(title: string) {
     try {
-      const created = await createTask(sb, { cosplay_id: cosplay.id, title, due_date: due })
+      const created = await createTask(sb, { cosplay_id: cosplay.id, title, due_date: null })
       setTasks((prev) => [...prev, created])
     } catch { fail('add that reminder'); throw new Error('task') }
   }
@@ -206,8 +269,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
     <div className="flex flex-col gap-6">
       <CosplayHeader
         cosplay={cosplay} coverUrl={cover} items={items} logs={logs} currency={currency} busy={busy}
-        onStart={() => lifecycle(startPatch(), 'small', 'Let the crafting begin!')}
-        onComplete={() => lifecycle(completePatch(cosplay), 'big', `${cosplay.character_name} is complete!`)}
+        onStart={(date) => lifecycle(startPatch(date), 'small', 'Let the crafting begin!')}
+        onComplete={(date) => lifecycle(completePatch(cosplay, date), 'big', `${cosplay.character_name} is complete!`)}
         onReopen={() => lifecycle(reopenPatch(), null, 'Back to work!')}
         onToggleFavourite={() => togglePatch({ is_favourite: !cosplay.is_favourite }, 'update favourite')}
         onSetBudget={() => setBudgetOpen(true)}
@@ -219,8 +282,13 @@ export function CosplayDetail(props: CosplayDetailProps) {
 
       <section aria-labelledby="items-heading" className="sticker !transform-none p-5">
         <h2 id="items-heading" className="font-display mb-1 text-2xl">Items 🧵</h2>
-        <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Finished items fill up your progress ring.</p>
-        <ItemList items={items} currency={currency} onPatch={patchItem} onEdit={setEditingItem} onDelete={removeItem} />
+        <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Tick an item off to fill up your progress bar — drag the ⠿ handles to reorder.</p>
+        <ItemList
+          items={items} categoryOrder={cosplay.category_order} currency={currency}
+          onPatch={patchItem} onEdit={setEditingItem} onDelete={removeItem}
+          stepsByItem={stepsByItem} onAddStep={addStep} onToggleStep={toggleStep} onDeleteStep={removeStep}
+          onReorderItems={reorder} onReorderCategories={reorderCategories}
+        />
         <details className="mt-5 rounded-2xl bg-lilac/15 p-4" open={items.length === 0}>
           <summary className="font-display cursor-pointer text-lg font-semibold">Add an item ➕</summary>
           <div className="mt-3"><AddItemForm currency={currency} onSubmit={addItem} /></div>

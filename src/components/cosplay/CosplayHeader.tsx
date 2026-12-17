@@ -3,12 +3,13 @@
 import Link from 'next/link'
 import { useId, useState } from 'react'
 import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react'
-import { BudgetBar } from '@/components/ui/BudgetBar'
 import { Button } from '@/components/ui/Button'
+import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { ProgressRing } from '@/components/ui/ProgressRing'
+import { useToday } from '@/components/ui/useToday'
+import { deadlineLabel, elapsedLabel, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
 import {
-  budgetRemaining, daysUntil, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, spent,
+  budgetRemaining, daysUntil, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, spent, todayLocal,
 } from '@/lib/domain/progress'
 import type { Cosplay, Item, TimeLog } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
@@ -22,8 +23,10 @@ export type CosplayHeaderProps = {
   logs: Pick<TimeLog, 'minutes'>[]
   currency: string
   busy: boolean
-  onStart: () => void
-  onComplete: () => void
+  /** Called with the chosen start date (YYYY-MM-DD). */
+  onStart: (date: string) => Promise<void> | void
+  /** Called with the chosen finish date (YYYY-MM-DD). */
+  onComplete: (date: string) => Promise<void> | void
   onReopen: () => void
   onToggleFavourite: () => void
   onSetBudget: () => void
@@ -41,14 +44,33 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   const [editing, setEditing] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [dateModal, setDateModal] = useState<{ kind: 'start' | 'complete'; value: string; error: string | null } | null>(null)
 
   const pct = progressPercent(p.items, c.status)
   const total = spent(p.items)
   const est = estimatedTotal(p.items)
   const left = budgetRemaining(c.budget, total)
-  const days = c.deadline ? daysUntil(c.deadline) : null
-  const urgent = days !== null && days < 14 && c.status !== 'completed'
+  // Day counters depend on the viewer's local date, so they render after hydration only.
+  const today = useToday()
+  const days = today && c.deadline ? daysUntil(c.deadline) : null
+  const urgent = days !== null && days < 14
+  const countdown = today ? deadlineLabel(c.deadline, c.status) : null
+  const elapsed = today ? elapsedLabel(c.started_at, c.finished_at, c.status) : null
+  const doneCount = p.items.filter((i) => i.status === 'done').length
   const accent = c.color ?? undefined
+  const showMoney = c.budget !== null || total > 0 || est > 0
+
+  const openDate = (kind: 'start' | 'complete') => setDateModal({ kind, value: todayLocal(), error: null })
+  async function confirmDate() {
+    if (!dateModal) return
+    const error = dateModal.kind === 'start'
+      ? validateStartDate(dateModal.value)
+      : validateFinishDate(dateModal.value, c.started_at)
+    if (error) { setDateModal({ ...dateModal, error }); return }
+    const { kind, value } = dateModal
+    setDateModal(null)
+    await (kind === 'start' ? p.onStart(value) : p.onComplete(value))
+  }
 
   return (
     <header className="sticker !transform-none overflow-hidden" style={accent ? { borderColor: accent } : undefined}>
@@ -82,8 +104,8 @@ export function CosplayHeader(p: CosplayHeaderProps) {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {c.status === 'planning' && <Button onClick={p.onStart} disabled={p.busy}>Start cosplay ✂️</Button>}
-            {c.status === 'in_progress' && <Button onClick={p.onComplete} disabled={p.busy}>Mark complete 🎉</Button>}
+            {c.status === 'planning' && <Button onClick={() => openDate('start')} disabled={p.busy}>Start cosplay ✂️</Button>}
+            {c.status === 'in_progress' && <Button onClick={() => openDate('complete')} disabled={p.busy}>Mark complete 🎉</Button>}
             {c.status === 'completed' && <Button variant="secondary" onClick={p.onReopen} disabled={p.busy}>Reopen</Button>}
             <Button variant="ghost" size="sm" onClick={p.onToggleFavourite} aria-pressed={c.is_favourite}>
               <span aria-hidden="true">{c.is_favourite ? '⭐' : '☆'}</span> {c.is_favourite ? 'Unfavourite' : 'Favourite'}
@@ -97,34 +119,66 @@ export function CosplayHeader(p: CosplayHeaderProps) {
         </div>
       </div>
 
-      <div className="grid gap-4 border-t-2 border-ink/10 bg-white/60 p-5 sm:grid-cols-[auto_1fr_auto]">
-        <div className="flex items-center gap-3">
-          <ProgressRing value={pct} size={84} stroke={10} color={accent}>{pct}%</ProgressRing>
-          <div className="text-sm">
-            <p className="font-display text-lg font-semibold">Progress</p>
-            <p className="text-ink/70">{p.items.filter((i) => i.status === 'done').length} of {p.items.length} items</p>
-          </div>
-        </div>
-        <div className="flex flex-col justify-center gap-1">
-          <BudgetBar spent={total} budget={c.budget ?? 0} currency={p.currency} />
-          {c.budget === null && (
-            <Button variant="secondary" size="sm" onClick={p.onSetBudget} className="self-start">Set a budget 💰</Button>
-          )}
-          <p className="text-xs text-ink/70">
-            Estimated total {formatMoney(est, p.currency)}
-            {left !== null && <> · {left >= 0 ? `${formatMoney(left, p.currency)} left` : `${formatMoney(-left, p.currency)} over`}</>}
+      <div className="flex flex-col gap-3 border-t-2 border-ink/10 bg-white/60 p-5">
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <p className="font-display flex items-baseline gap-3">
+            <span className="text-5xl font-bold leading-none tabular-nums">{pct}%</span>
+            <span className="text-lg font-semibold">done</span>
+          </p>
+          <p className="text-sm font-semibold text-ink/70">
+            {c.status === 'completed' ? 'All finished! 🎉' : `${doneCount} of ${p.items.length} item${p.items.length === 1 ? '' : 's'} checked off`}
           </p>
         </div>
+        <div
+          className="h-5 overflow-hidden rounded-full bg-ink/10" role="progressbar"
+          aria-label="Cosplay progress" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}
+        >
+          <div
+            className="h-full rounded-full transition-[width] duration-700 motion-reduce:transition-none"
+            style={{ width: `${pct}%`, background: accent ?? 'linear-gradient(90deg, var(--color-lilac), var(--color-candy))' }}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          {countdown && (
+            <span className={`rounded-full px-3 py-1 ${urgent ? 'bg-red-100 text-red-700' : 'bg-sky/30'}`}>📅 {countdown}</span>
+          )}
+          {elapsed && <span className="rounded-full bg-butter/50 px-3 py-1">🗓️ {elapsed}</span>}
           <span className="rounded-full bg-lilac/25 px-3 py-1">⏱️ {formatMinutes(minutesSpent(p.logs))}</span>
-          {days !== null && (
-            <span className={`rounded-full px-3 py-1 ${urgent ? 'bg-red-100 text-red-700' : 'bg-sky/30'}`}>
-              📅 {days < 0 ? `${-days}d overdue` : days === 0 ? 'Due today' : `${days}d left`}
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/70">
+          {showMoney && (
+            <span>
+              💸 {formatMoney(total, p.currency)} spent
+              {c.budget !== null && <> of {formatMoney(c.budget, p.currency)}</>}
+              {left !== null && <> · <span className={left < 0 ? 'font-semibold text-red-600' : ''}>{left >= 0 ? `${formatMoney(left, p.currency)} left` : `${formatMoney(-left, p.currency)} over`}</span></>}
+              {est > 0 && <> · est. {formatMoney(est, p.currency)}</>}
             </span>
+          )}
+          {c.budget === null && (
+            <Button variant="ghost" size="sm" onClick={p.onSetBudget}>Set a budget 💰</Button>
           )}
         </div>
       </div>
 
+      <Modal
+        open={!!dateModal} onClose={() => setDateModal(null)}
+        title={dateModal?.kind === 'complete' ? 'When did you finish?' : 'When did you start?'}
+      >
+        {dateModal && (
+          <form onSubmit={(e) => { e.preventDefault(); void confirmDate() }} className="flex flex-col gap-4">
+            <Input
+              label={dateModal.kind === 'complete' ? 'Finish date' : 'Start date'} type="date" required
+              value={dateModal.value} max={todayLocal()} min={dateModal.kind === 'complete' ? c.started_at ?? undefined : undefined}
+              error={dateModal.error ?? undefined}
+              onChange={(e) => setDateModal({ ...dateModal, value: e.target.value, error: null })}
+            />
+            <div className="flex gap-3">
+              <Button type="submit" disabled={p.busy}>{dateModal.kind === 'complete' ? 'Mark complete 🎉' : 'Start cosplay ✂️'}</Button>
+              <Button variant="ghost" onClick={() => setDateModal(null)}>Cancel</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit cosplay">
         <CosplayForm
           currency={p.currency} cosplay={c}

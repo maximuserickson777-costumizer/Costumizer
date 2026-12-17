@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react'
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
+import { useToday } from '@/components/ui/useToday'
 import { elapsedMinutes, formatClock, manualMinutes, parseTimer, TIMER_KEY } from '@/lib/data/detail-helpers'
 import { formatMinutes, todayLocal } from '@/lib/domain/progress'
 import type { TimeLog } from '@/lib/domain/types'
@@ -48,6 +49,9 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
   const [hours, setHours] = useState('')
   const [mins, setMins] = useState('')
   const [note, setNote] = useState('')
+  const today = useToday()
+  const [day, setDay] = useState<string | null>(null) // null = today
+  const loggedOn = day ?? today ?? ''
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -74,11 +78,14 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
     e.preventDefault()
     const total = manualMinutes(hours, mins)
     if (total === null) { setError('Enter some time — hours and/or minutes ⏱️'); return }
+    const on = loggedOn || todayLocal()
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) { setError('Pick a valid date 📅'); return }
+    if (on > todayLocal()) { setError("You can't log time in the future 🔮"); return }
     setError(null)
     setBusy(true)
     try {
-      await onAdd({ minutes: total, note: note.trim() || null, logged_on: todayLocal() })
-      setHours(''); setMins(''); setNote('')
+      await onAdd({ minutes: total, note: note.trim() || null, logged_on: on })
+      setHours(''); setMins(''); setNote(''); setDay(null)
     } catch {
       setError("Couldn't log that 😿")
     } finally {
@@ -117,6 +124,9 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
         </label>
         <label className="flex flex-col text-sm font-semibold">Minutes
           <input type="number" min="0" step="1" inputMode="numeric" value={mins} onChange={(e) => setMins(e.target.value)} className={`${field} w-20`} />
+        </label>
+        <label className="flex flex-col text-sm font-semibold">Date
+          <input type="date" value={loggedOn} max={today ?? undefined} onChange={(e) => setDay(e.target.value)} className={field} />
         </label>
         <label className="flex min-w-0 flex-1 basis-40 flex-col text-sm font-semibold">Note
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sanded the helmet" className={field} />
