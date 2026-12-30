@@ -13,7 +13,7 @@ export const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'NZD', 'MXN
 export interface PreferencesValues {
   display_name: string
   currency: string
-  default_view: 'cards' | 'bubbles'
+  default_view: 'cards' | 'bubbles' | 'list'
   celebrations: boolean
 }
 
@@ -63,6 +63,9 @@ export function PreferencesForm({ initial, submitLabel, onSaved }: { initial: Pr
           </label>
           <label className={choice(view === 'bubbles')}>
             <input type="radio" name="view" className="sr-only" checked={view === 'bubbles'} onChange={() => setView('bubbles')} />🫧 Icons
+          </label>
+          <label className={choice(view === 'list')}>
+            <input type="radio" name="view" className="sr-only" checked={view === 'list'} onChange={() => setView('list')} />📋 List
           </label>
         </div>
       </fieldset>

@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
-const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql']
+const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql']
 
 let db: PGlite
 
@@ -33,6 +33,7 @@ describe('migrations', () => {
     expect(r.rows).toEqual([{ onboarded: false, default_view: 'cards', celebrations: true }])
     await expect(db.query(`update public.profiles set default_view = 'grid' where id = $1`, [uid(1)])).rejects.toThrow()
     await db.query(`update public.profiles set default_view = 'bubbles' where id = $1`, [uid(1)])
+    await db.query(`update public.profiles set default_view = 'list' where id = $1`, [uid(1)])
   })
 
   it('adds category_order and item_steps', async () => {
@@ -43,9 +44,23 @@ describe('migrations', () => {
       expect.arrayContaining(['id', 'user_id', 'item_id', 'title', 'is_done', 'done_at', 'position']))
   })
 
-  it('allows 10 MB cover uploads', async () => {
-    const r = await db.query(`select file_size_limit::int as n from storage.buckets where id = 'cosplay-covers'`)
-    expect(r.rows).toEqual([{ n: 10485760 }])
+  it('allows 10 MB cover and reference photo uploads', async () => {
+    const r = await db.query(`select id, file_size_limit::int as n from storage.buckets where id in ('cosplay-covers', 'reference-photos') order by id`)
+    expect(r.rows).toEqual([
+      { id: 'cosplay-covers', n: 10485760 },
+      { id: 'reference-photos', n: 10485760 },
+    ])
+  })
+
+  it('creates cosplay_photos, item_photos, and cosplay_fixes tables', async () => {
+    for (const table of ['cosplay_photos', 'item_photos', 'cosplay_fixes']) {
+      const r = await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_name = $1`, [table])
+      expect(r.rows.length, table).toBeGreaterThan(0)
+    }
+    const cf = await db.query(`select column_name from information_schema.columns where table_name = 'cosplays' and column_name = 'cover_frame'`)
+    expect(cf.rows).toHaveLength(1)
+    const pf = await db.query(`select column_name from information_schema.columns where table_name = 'cosplay_photos' and column_name = 'frame'`)
+    expect(pf.rows).toHaveLength(1)
   })
 
   it('computes user_stats', async () => {
@@ -74,6 +89,8 @@ describe('migrations', () => {
       buy_items_done: 1, make_items_done: 1, tasks_done: 1, minutes_logged: 50,
       max_minutes_one_cosplay: 50, cosplays_started: 1, cosplays_completed: 1,
       linked_items: 1, con_ready_events: 1,
+      steps_done: 0, reference_photos_count: 0, fixes_done: 0,
+      total_cosplays: 2, favourite_cosplays: 0, events_planned: 1, distinct_categories_done: 1,
     })
   })
 
@@ -170,6 +187,28 @@ describe('row level security', () => {
     await as(B)
     const r = await db.query<{ title: string }>(`select title from item_steps`)
     expect(r.rows).toEqual([{ title: 'mine' }])
+    await db.exec('reset role')
+  })
+
+  it('scopes cosplay_photos, item_photos, and cosplay_fixes with RLS', async () => {
+    await db.exec('reset role')
+    const iA = '30000000-0000-0000-0000-0000000000a2'
+    const iB = '30000000-0000-0000-0000-0000000000b2'
+    await db.query(`insert into items (id, cosplay_id, user_id, name) values ($1, $2, $3, 'ia2'), ($4, $5, $6, 'ib2')`, [iA, cA, A, iB, cB, B])
+    await as(B)
+    await db.query(`insert into cosplay_photos (cosplay_id, user_id, storage_path) values ($1, $2, 'b/c.png')`, [cB, B])
+    await db.query(`insert into item_photos (item_id, user_id, storage_path) values ($1, $2, 'b/i.png')`, [iB, B])
+    await db.query(`insert into cosplay_fixes (cosplay_id, user_id, kind, item_id, title) values ($1, $2, 'fix', $3, 'glue gem')`, [cB, B, iB])
+    await db.query(`insert into cosplay_fixes (cosplay_id, user_id, kind, item_id, title) values ($1, $2, 'new_item', null, 'spare pins')`, [cB, B])
+    await db.query(`insert into time_logs (cosplay_id, user_id, item_id, minutes) values ($1, $2, $3, 15)`, [cB, B, iB])
+    await db.query(`insert into time_logs (cosplay_id, user_id, item_id, minutes) values ($1, $2, null, 20)`, [cB, B])
+    await expect(db.query(`insert into time_logs (cosplay_id, user_id, item_id, minutes) values ($1, $2, $3, 10)`, [cB, B, iA])).rejects.toThrow()
+    await expect(db.query(`insert into cosplay_photos (cosplay_id, user_id, storage_path) values ($1, $2, 'x.png')`, [cA, B])).rejects.toThrow()
+    await expect(db.query(`insert into item_photos (item_id, user_id, storage_path) values ($1, $2, 'x.png')`, [iA, B])).rejects.toThrow()
+    await expect(db.query(`insert into cosplay_fixes (cosplay_id, user_id, kind, item_id, title) values ($1, $2, 'fix', $3, 'bad')`, [cB, B, iA])).rejects.toThrow()
+    await expect(db.query(`insert into cosplay_fixes (cosplay_id, user_id, kind, title) values ($1, $2, 'invalid', 'bad')`, [cB, B])).rejects.toThrow()
+    await db.query(`insert into storage.objects (bucket_id, name) values ('reference-photos', $1)`, [`${B}/ref.png`])
+    await expect(db.query(`insert into storage.objects (bucket_id, name) values ('reference-photos', $1)`, [`${A}/evil.png`])).rejects.toThrow()
     await db.exec('reset role')
   })
 

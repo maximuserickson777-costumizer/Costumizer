@@ -32,11 +32,14 @@ describe('cover helpers', () => {
     expect(validateCoverFile({ type: 'image/png', size: 11 * 1024 * 1024 })).toMatch(/10 MB/)
   })
   it('validates lifecycle dates', () => {
-    expect(validateLifecycleDates('in_progress', '2026-01-01', null)).toBeNull()
-    expect(validateLifecycleDates('completed', '2026-01-01', '2026-02-01')).toBeNull()
-    expect(validateLifecycleDates('completed', '2026-02-01', '2026-01-01')).toMatch(/before/)
-    expect(validateLifecycleDates('in_progress', null, '2026-01-01')).toMatch(/Mark complete/)
-    expect(validateLifecycleDates('completed', null, null)).toMatch(/Reopen/)
+    const now = new Date(2026, 5, 1) // 2026-06-01
+    expect(validateLifecycleDates('in_progress', '2026-01-01', null, now)).toBeNull()
+    expect(validateLifecycleDates('completed', '2026-01-01', '2026-02-01', now)).toBeNull()
+    expect(validateLifecycleDates('completed', '2026-02-01', '2026-01-01', now)).toMatch(/before/)
+    expect(validateLifecycleDates('completed', '2026-01-01', '2026-06-02', now)).toMatch(/future/)
+    expect(validateLifecycleDates('in_progress', '2026-06-02', null, now)).toMatch(/future/)
+    expect(validateLifecycleDates('in_progress', null, '2026-01-01', now)).toMatch(/Mark complete/)
+    expect(validateLifecycleDates('completed', null, null, now)).toMatch(/Reopen/)
   })
   it('initialOf', () => {
     expect(initialOf(' miku')).toBe('M')

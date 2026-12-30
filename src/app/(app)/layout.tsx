@@ -6,10 +6,8 @@ import { LayoutDashboard, Shirt, CalendarHeart, Settings, LogOut } from 'lucide-
 import { createClient } from '@/lib/supabase/server'
 import { getProfile } from '@/lib/data/profile'
 import { getUserStats } from '@/lib/data/stats'
-import { computeXp, levelFor } from '@/lib/domain/gamification'
 import { signOut } from '../(auth)/actions'
 import { ToastProvider } from '@/components/ui/Toast'
-import { Tooltip } from '@/components/ui/Tooltip'
 import { needsOnboarding } from '@/lib/domain/onboarding'
 import { CelebrationProvider } from '@/components/fun/CelebrationProvider'
 
@@ -26,7 +24,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   // Defensive: /welcome lives outside the (app) group, so this guard never runs there; kept as a safeguard.
   const pathname = (await headers()).get('x-pathname') ?? '/cosplays'
   if (needsOnboarding(profile, pathname)) redirect('/welcome')
-  const lvl = levelFor(computeXp(stats))
 
   return (
     <ToastProvider>
@@ -40,11 +37,6 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <Tooltip label={`${lvl.xp} XP${lvl.nextMin ? ` · next level at ${lvl.nextMin}` : ''}`}>
-              <span tabIndex={0} className="rounded-full bg-butter px-3 py-1 text-sm font-semibold">
-                {lvl.emoji} Lv {lvl.level} · {lvl.title}
-              </span>
-            </Tooltip>
             {profile.display_name && <span className="hidden text-sm sm:inline">{profile.display_name}</span>}
             <form action={signOut}>
               <button type="submit" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold hover:bg-lilac/30 focus-visible:outline-2 focus-visible:outline-ink">

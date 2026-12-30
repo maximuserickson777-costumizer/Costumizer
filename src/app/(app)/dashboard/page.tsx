@@ -2,7 +2,6 @@ import Link from 'next/link'
 import { EventCard } from '@/components/events/EventCard'
 import { CosplayBubble } from '@/components/cosplay/CosplayBubble'
 import { BadgeShelf } from '@/components/fun/BadgeShelf'
-import { LevelBadge } from '@/components/fun/LevelBadge'
 import { getRecentActivity } from '@/lib/data/activity'
 import { ACTIVITY_EMOJI } from '@/lib/data/activity-helpers'
 import { listCosplaySummaries } from '@/lib/data/cosplays'
@@ -10,7 +9,7 @@ import { listEvents } from '@/lib/data/events'
 import { getProfile } from '@/lib/data/profile'
 import { getUserStats } from '@/lib/data/stats'
 import { coverUrl } from '@/lib/data/storage'
-import { computeXp, EMPTY_STATS, levelFor } from '@/lib/domain/gamification'
+import { EMPTY_STATS } from '@/lib/domain/gamification'
 import { splitEvents } from '@/lib/domain/events'
 import { formatMinutes, formatMoney, minutesSpent, spent } from '@/lib/domain/progress'
 import { sortCosplays } from '@/lib/domain/sort-filter'
@@ -48,7 +47,6 @@ export default async function DashboardPage() {
   const profile = profileR.v
   const stats = statsR.v
   const cosplays = cosplaysR.v
-  const level = levelFor(computeXp(stats))
   const currency = profile.currency || 'USD'
   const line = LINES[new Date().getDate() % LINES.length]
 
@@ -78,8 +76,6 @@ export default async function DashboardPage() {
           🙈 We couldn’t load your data. The database might not be set up yet — check that the migrations have been run, then refresh.
         </div>
       )}
-
-      <section aria-label="Your level" className="sticker !transform-none p-5"><LevelBadge level={level} /></section>
 
       <section aria-label="Stats" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tiles.map((t) => (
@@ -137,7 +133,7 @@ export default async function DashboardPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-ink/70">{activityR.ok ? 'Nothing yet — finish an item or log some time and it’ll show up here! 🌟' : 'Activity unavailable right now.'}</p>
+          <p className="text-ink/70">{activityR.ok ? 'Nothing yet — finish an element or log some time and it’ll show up here! 🌟' : 'Activity unavailable right now.'}</p>
         )}
       </section>
 

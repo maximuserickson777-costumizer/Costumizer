@@ -26,15 +26,19 @@ describe('lifecycle', () => {
     expect(completePatch({ started_at: null }, NOW).started_at).toBe('2026-12-16')
   })
   it('start uses a chosen date', () => expect(startPatch('2026-12-01')).toEqual({ status: 'in_progress', started_at: '2026-12-01' }))
-  it('complete uses a chosen date and falls back to it for a missing start', () => {
+  it('complete uses a chosen date and adjusts missing or later start dates', () => {
     expect(completePatch({ started_at: '2026-11-01' }, '2026-12-10')).toEqual({ status: 'completed', finished_at: '2026-12-10', started_at: '2026-11-01' })
     expect(completePatch({ started_at: null }, '2026-12-10')).toEqual({ status: 'completed', finished_at: '2026-12-10', started_at: '2026-12-10' })
+    expect(completePatch({ started_at: '2026-12-15' }, '2026-12-01')).toEqual({ status: 'completed', finished_at: '2026-12-01', started_at: '2026-12-01' })
   })
   it('reopen clears finished_at', () => expect(reopenPatch()).toEqual({ status: 'in_progress', finished_at: null }))
 })
 
 describe('timer', () => {
-  it('parses valid state', () => expect(parseTimer('{"cosplayId":"a","startedAt":5}')).toEqual({ cosplayId: 'a', startedAt: 5 }))
+  it('parses valid state', () => {
+    expect(parseTimer('{"cosplayId":"a","startedAt":5}')).toEqual({ cosplayId: 'a', startedAt: 5 })
+    expect(parseTimer('{"cosplayId":"a","startedAt":5,"itemId":"i1"}')).toEqual({ cosplayId: 'a', startedAt: 5, itemId: 'i1' })
+  })
   it('rejects junk', () => {
     for (const raw of [null, '', 'nope', '{}', '{"cosplayId":"a"}', '{"cosplayId":"","startedAt":5}', '{"cosplayId":"a","startedAt":"x"}', 'null', '{"cosplayId":"a","startedAt":-1}'])
       expect(parseTimer(raw)).toBeNull()

@@ -7,16 +7,14 @@ import { ListControls } from '@/components/cosplay/ListControls'
 import { Button } from '@/components/ui/Button'
 import { useToast } from '@/components/ui/Toast'
 import { listCosplaySummaries, updateCosplay } from '@/lib/data/cosplays'
-import { listEvents } from '@/lib/data/events'
 import { getProfile } from '@/lib/data/profile'
 import {
-  DEFAULT_CHIP_FILTERS, DEFAULT_SORTS, filterCosplaysChips, parseListState, seriesOptions, sortCosplaysMulti,
+  DEFAULT_CHIP_FILTERS, DEFAULT_SORT, filterCosplaysChips, parseListState, seriesOptions, sortCosplaysMulti,
   type ChipFilters, type SortSpec,
 } from '@/lib/domain/sort-filter'
-import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
+import type { CosplaySummary } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { VIEW_KEY } from '@/components/settings/PreferencesForm'
-
 
 const LIST_KEY = 'cosplanner.list'
 
@@ -24,18 +22,17 @@ export default function CosplaysPage() {
   const sb = useMemo(() => createClient(), [])
   const { toast } = useToast()
   const [cosplays, setCosplays] = useState<CosplaySummary[] | null>(null)
-  const [events, setEvents] = useState<ConEvent[]>([])
   const [currency, setCurrency] = useState('USD')
   const [error, setError] = useState<string | null>(null)
   const [filters, setFilters] = useState<ChipFilters>(DEFAULT_CHIP_FILTERS)
-  const [sorts, setSorts] = useState<SortSpec[]>(DEFAULT_SORTS)
+  const [sort, setSort] = useState<SortSpec>(DEFAULT_SORT)
   const [listLoaded, setListLoaded] = useState(false)
   const [view, setView] = useState<ViewMode>('cards')
 
   useEffect(() => {
     const saved = localStorage.getItem(VIEW_KEY)
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (saved === 'cards' || saved === 'bubbles') setView(saved)
+    if (saved === 'cards' || saved === 'bubbles' || saved === 'list') setView(saved)
   }, [])
 
   useEffect(() => {
@@ -44,7 +41,7 @@ export default function CosplaysPage() {
       if (raw) {
         const parsed = parseListState(JSON.parse(raw))
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setFilters(parsed.filters); setSorts(parsed.sorts)
+        setFilters(parsed.filters); setSort(parsed.sort)
       }
     } catch { /* bad JSON or private mode: keep defaults */ }
     setListLoaded(true)
@@ -52,30 +49,26 @@ export default function CosplaysPage() {
 
   useEffect(() => {
     if (!listLoaded) return
-    try { localStorage.setItem(LIST_KEY, JSON.stringify({ filters, sorts })) } catch { /* private mode */ }
-  }, [filters, sorts, listLoaded])
+    try { localStorage.setItem(LIST_KEY, JSON.stringify({ filters, sort })) } catch { /* private mode */ }
+  }, [filters, sort, listLoaded])
 
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const [list, profile, evs] = await Promise.all([
+        const [list, profile] = await Promise.all([
           listCosplaySummaries(sb),
           getProfile(sb),
-          listEvents(sb).catch(() => [] as ConEvent[]),
         ])
         if (cancelled) return
         setCosplays(list)
         setCurrency(profile.currency)
         try { if (!localStorage.getItem(VIEW_KEY)) setView(profile.default_view ?? 'cards') } catch { /* private mode */ }
-        setEvents(evs)
-        // Drop saved filters that no longer match anything (deleted event / renamed series).
+        // Drop saved series filter if that series no longer exists.
         const seriesLc = new Set(seriesOptions(list).map((s) => s.toLowerCase()))
-        const eventIds = new Set(evs.map((e) => e.id))
         setFilters((f) => {
-          const eventId = f.eventId && eventIds.has(f.eventId) ? f.eventId : null
           const series = f.series && seriesLc.has(f.series.toLowerCase()) ? f.series : null
-          return eventId === f.eventId && series === f.series ? f : { ...f, eventId, series }
+          return series === f.series ? f : { ...f, series }
         })
       } catch {
         if (!cancelled) setError("We couldn't load your cosplays. The database might not be set up yet — check that the migrations have been run, then refresh. 🧵")
@@ -102,8 +95,8 @@ export default function CosplaysPage() {
   }, [sb, toast])
 
   const visible = useMemo(
-    () => (cosplays ? sortCosplaysMulti(filterCosplaysChips(cosplays, filters), sorts) : []),
-    [cosplays, filters, sorts],
+    () => (cosplays ? sortCosplaysMulti(filterCosplaysChips(cosplays, filters), [sort]) : []),
+    [cosplays, filters, sort],
   )
 
   return (
@@ -123,12 +116,12 @@ export default function CosplaysPage() {
         <>
           {cosplays.length > 0 && (
             <ListControls
-              cosplays={cosplays} events={events} filters={filters} onFilters={setFilters}
-              sorts={sorts} onSorts={setSorts}
+              cosplays={cosplays} filters={filters} onFilters={setFilters}
+              sort={sort} onSort={setSort}
               view={view} onView={changeView}
             />
           )}
-          <CosplayGrid cosplays={visible} view={view} sb={sb} currency={currency} onToggleFavourite={toggleFavourite} hasAny={cosplays.length > 0} />
+          <CosplayGrid cosplays={visible} view={view} sb={sb} currency={currency} onToggleFavourite={toggleFavourite} hasAny={cosplays.length > 0} sortKey={sort.key} />
         </>
       )}
     </div>

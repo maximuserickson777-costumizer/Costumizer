@@ -61,6 +61,16 @@ export async function listAssignedEventIds(sb: SupabaseClient, cosplayId: string
   return (data ?? []).map((r) => (r as { event_id: string }).event_id)
 }
 
+/** Event links (including optional planned_day) for one cosplay. */
+export async function listAssignedEventLinks(
+  sb: SupabaseClient,
+  cosplayId: string,
+): Promise<{ event_id: string; planned_day: string | null }[]> {
+  const { data, error } = await sb.from('cosplay_events').select('event_id,planned_day').eq('cosplay_id', cosplayId)
+  if (error) throw error
+  return (data ?? []) as { event_id: string; planned_day: string | null }[]
+}
+
 export async function assignCosplay(sb: SupabaseClient, eventId: string, cosplayId: string, plannedDay: string | null = null): Promise<void> {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) throw new Error('Not signed in')

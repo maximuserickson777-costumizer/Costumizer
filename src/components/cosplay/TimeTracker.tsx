@@ -8,12 +8,13 @@ import { useToast } from '@/components/ui/Toast'
 import { useToday } from '@/components/ui/useToday'
 import { elapsedMinutes, formatClock, manualMinutes, parseTimer, TIMER_KEY } from '@/lib/data/detail-helpers'
 import { formatMinutes, todayLocal } from '@/lib/domain/progress'
-import type { TimeLog } from '@/lib/domain/types'
+import type { Item, TimeLog } from '@/lib/domain/types'
 
 export type TimeTrackerProps = {
   cosplayId: string
+  items: Pick<Item, 'id' | 'name'>[]
   logs: TimeLog[]
-  onAdd: (input: { minutes: number; note: string | null; logged_on: string }) => Promise<void>
+  onAdd: (input: { minutes: number; note: string | null; logged_on: string; item_id: string | null }) => Promise<void>
   onDelete: (log: TimeLog) => void
 }
 
@@ -33,7 +34,7 @@ function writeTimer(value: string | null) {
   window.dispatchEvent(new Event(TIMER_EVENT))
 }
 
-export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerProps) {
+export function TimeTracker({ cosplayId, items, logs, onAdd, onDelete }: TimeTrackerProps) {
   const { toast } = useToast()
   const timer = parseTimer(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot))
   const mine = timer?.cosplayId === cosplayId ? timer : null
@@ -46,6 +47,8 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
     return () => clearInterval(id)
   }, [mine])
 
+  const [timerItemId, setTimerItemId] = useState('')
+  const [manualItemId, setManualItemId] = useState('')
   const [hours, setHours] = useState('')
   const [mins, setMins] = useState('')
   const [note, setNote] = useState('')
@@ -55,8 +58,18 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const itemNameById = new Map(items.map((i) => [i.id, i.name]))
+  const activeTimerItemId = mine ? (mine.itemId ?? '') : timerItemId
+
+  function changeTimerItem(nextItemId: string) {
+    setTimerItemId(nextItemId)
+    if (mine) {
+      writeTimer(JSON.stringify({ cosplayId, startedAt: mine.startedAt, itemId: nextItemId || null }))
+    }
+  }
+
   function start() {
-    writeTimer(JSON.stringify({ cosplayId, startedAt: Date.now() }))
+    writeTimer(JSON.stringify({ cosplayId, startedAt: Date.now(), itemId: timerItemId || null }))
     setNow(Date.now())
   }
 
@@ -65,7 +78,8 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
     setBusy(true)
     try {
       const minutes = elapsedMinutes(mine.startedAt, Date.now())
-      await onAdd({ minutes, note: null, logged_on: todayLocal() })
+      const validItemId = mine.itemId && itemNameById.has(mine.itemId) ? mine.itemId : null
+      await onAdd({ minutes, note: null, logged_on: todayLocal(), item_id: validItemId })
       writeTimer(null)
     } catch {
       toast({ title: "Couldn't save that time — your timer is still running", emoji: '😿' })
@@ -84,8 +98,9 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
     setError(null)
     setBusy(true)
     try {
-      await onAdd({ minutes: total, note: note.trim() || null, logged_on: on })
-      setHours(''); setMins(''); setNote(''); setDay(null)
+      const validItemId = manualItemId && itemNameById.has(manualItemId) ? manualItemId : null
+      await onAdd({ minutes: total, note: note.trim() || null, logged_on: on, item_id: validItemId })
+      setHours(''); setMins(''); setNote(''); setDay(null); setManualItemId('')
     } catch {
       setError("Couldn't log that 😿")
     } finally {
@@ -94,7 +109,7 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
   }
 
   const recent = logs.slice(0, 8)
-  const field = 'rounded-2xl border-2 border-ink/15 bg-white px-3 py-2 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30'
+  const field = 'rounded-2xl border-2 border-ink/15 bg-white px-3 py-2 text-sm outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30'
 
   return (
     <section aria-labelledby="time-heading" className="sticker !transform-none p-5">
@@ -117,6 +132,19 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
             )}
           </>
         )}
+        {items.length > 0 && !other && (
+          <select
+            aria-label="Element for timer (optional)"
+            value={activeTimerItemId}
+            onChange={(e) => changeTimerItem(e.target.value)}
+            className={`${field} ml-auto max-w-full sm:max-w-52`}
+          >
+            <option value="">Whole cosplay (general)</option>
+            {items.map((item) => (
+              <option key={item.id} value={item.id}>{item.name}</option>
+            ))}
+          </select>
+        )}
       </div>
       <form onSubmit={logManual} className="mb-4 flex flex-wrap items-end gap-2">
         <label className="flex flex-col text-sm font-semibold">Hours
@@ -128,6 +156,16 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
         <label className="flex flex-col text-sm font-semibold">Date
           <input type="date" value={loggedOn} max={today ?? undefined} onChange={(e) => setDay(e.target.value)} className={field} />
         </label>
+        {items.length > 0 && (
+          <label className="flex min-w-0 flex-1 basis-40 flex-col text-sm font-semibold">Element (optional)
+            <select value={manualItemId} onChange={(e) => setManualItemId(e.target.value)} className={field}>
+              <option value="">Whole cosplay</option>
+              {items.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="flex min-w-0 flex-1 basis-40 flex-col text-sm font-semibold">Note
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Sanded the helmet" className={field} />
         </label>
@@ -138,16 +176,26 @@ export function TimeTracker({ cosplayId, logs, onAdd, onDelete }: TimeTrackerPro
         <p className="rounded-2xl bg-lilac/15 p-3 text-center text-sm text-ink/70">No time logged yet — start the timer when you pick up your tools 🧵</p>
       ) : (
         <ul className="flex flex-col gap-1.5">
-          {recent.map((l) => (
-            <li key={l.id} className="flex items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-lilac/10">
-              <span className="font-display w-16 shrink-0 font-semibold">{formatMinutes(l.minutes)}</span>
-              <span className="min-w-0 flex-1 truncate text-sm text-ink/80">{l.note || '—'}</span>
-              <span className="shrink-0 text-xs text-ink/60">{l.logged_on}</span>
-              <button type="button" onClick={() => onDelete(l)} aria-label={`Delete ${formatMinutes(l.minutes)} log from ${l.logged_on}`} className="rounded-full p-1.5 text-red-600 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-ink">
-                <Trash2 size={16} aria-hidden />
-              </button>
-            </li>
-          ))}
+          {recent.map((l) => {
+            const linkedName = l.item_id ? itemNameById.get(l.item_id) : null
+            return (
+              <li key={l.id} className="flex items-center gap-3 rounded-2xl px-2 py-1.5 hover:bg-lilac/10">
+                <span className="font-display w-16 shrink-0 font-semibold">{formatMinutes(l.minutes)}</span>
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                  {linkedName && (
+                    <span className="rounded-full bg-lilac/25 px-2 py-0.5 text-xs font-semibold text-ink/80">
+                      ↳ {linkedName}
+                    </span>
+                  )}
+                  <span className="min-w-0 truncate text-sm text-ink/80">{l.note || (linkedName ? '' : '—')}</span>
+                </div>
+                <span className="shrink-0 text-xs text-ink/60">{l.logged_on}</span>
+                <button type="button" onClick={() => onDelete(l)} aria-label={`Delete ${formatMinutes(l.minutes)} log from ${l.logged_on}`} className="rounded-full p-1.5 text-red-600 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-ink">
+                  <Trash2 size={16} aria-hidden />
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
     </section>

@@ -27,7 +27,6 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
   const [price, setPrice] = useState(initial?.price != null ? String(initial.price) : '')
   const [url, setUrl] = useState(initial?.url ?? '')
   const [store, setStore] = useState(initial?.store ?? '')
-  const [imageUrl, setImageUrl] = useState(initial?.image_url ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [fetching, setFetching] = useState(false)
   const [priceNote, setPriceNote] = useState<{ text: string; ok: boolean } | null>(null)
@@ -50,18 +49,17 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
     } catch {
       result = { ok: false, reason: 'fetch_failed' }
     }
-    const { patch, message, ok } = applyPriceResult(result, { name, price, store, image_url: imageUrl }, currency)
+    const { patch, message, ok } = applyPriceResult(result, { name, price, store, image_url: '' }, currency)
     if (patch.name !== undefined) setName(patch.name)
     if (patch.price !== undefined) setPrice(patch.price)
     if (patch.store !== undefined) setStore(patch.store)
-    if (patch.image_url !== undefined) setImageUrl(patch.image_url)
     setPriceNote({ text: message ?? 'Found it! Price filled in ✨', ok: ok && !message })
     setFetching(false)
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (!name.trim()) { setError('Give this item a name ✨'); return }
+    if (!name.trim()) { setError('Give this element a name ✨'); return }
     const qty = Math.floor(Number(quantity))
     if (!Number.isFinite(qty) || qty < 1) { setError('Quantity should be at least 1'); return }
     const priceNum = price.trim() === '' ? null : Number(price)
@@ -71,10 +69,10 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
     try {
       await onSubmit({
         name: name.trim(), mode, category, quantity: qty, price: priceNum,
-        url: url.trim() || null, store: store.trim() || null, image_url: imageUrl.trim() || null, notes: notes.trim() || null,
+        url: url.trim() || null, store: store.trim() || null, image_url: initial?.image_url ?? null, notes: notes.trim() || null,
       })
       if (!initial) {
-        setName(''); setPrice(''); setUrl(''); setStore(''); setImageUrl(''); setNotes(''); setQuantity('1'); setPriceNote(null)
+        setName(''); setPrice(''); setUrl(''); setStore(''); setNotes(''); setQuantity('1'); setPriceNote(null)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't save that 😿")
@@ -89,6 +87,23 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
         <ModeToggle mode={mode} onChange={setMode} />
         <span className="text-sm text-ink/70">{mode === 'buy' ? 'Buying it from a shop' : 'Making it yourself'}</span>
       </div>
+      <Input label="Element name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Pink twin-tail wig" />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div className="flex flex-col gap-1">
+          <label htmlFor="item-category" className="text-sm font-semibold">Category</label>
+          <select
+            id="item-category" value={category} onChange={(e) => setCategory(e.target.value as ItemCategory)}
+            className="rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30"
+          >
+            {ITEM_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </div>
+        <Input label={`Price (${currency})`} type="number" inputMode="decimal" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
+        <Input label="Quantity" type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+      </div>
+      {initial && (
+        <Input label="Store" value={store} onChange={(e) => setStore(e.target.value)} />
+      )}
       <div className="flex flex-col gap-1">
         <label htmlFor="item-url" className="text-sm font-semibold">Link (optional)</label>
         <div className="flex gap-2">
@@ -102,29 +117,9 @@ export function AddItemForm({ currency, initial, onSubmit, onCancel }: AddItemFo
           <p role="status" className={`text-sm ${priceNote.ok ? 'text-emerald-700' : 'text-ink/80'}`}>{priceNote.text}</p>
         )}
       </div>
-      <Input label="Item name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Pink twin-tail wig" />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="flex flex-col gap-1">
-          <label htmlFor="item-category" className="text-sm font-semibold">Category</label>
-          <select
-            id="item-category" value={category} onChange={(e) => setCategory(e.target.value as ItemCategory)}
-            className="rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30"
-          >
-            {ITEM_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.emoji} {c.label}</option>)}
-          </select>
-        </div>
-        <Input label={`Price (${currency})`} type="number" inputMode="decimal" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} />
-        <Input label="Quantity" type="number" inputMode="numeric" min="1" step="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} />
-      </div>
-      {initial && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Input label="Store" value={store} onChange={(e) => setStore(e.target.value)} />
-          <Input label="Image URL" type="url" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} />
-        </div>
-      )}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-3">
-        <Button type="submit" disabled={saving}>{saving ? 'Saving…' : initial ? 'Save item 💾' : 'Add item ➕'}</Button>
+        <Button type="submit" disabled={saving}>{saving ? 'Saving…' : initial ? 'Save element 💾' : 'Add element ➕'}</Button>
         {onCancel && <Button variant="ghost" onClick={onCancel} disabled={saving}>Cancel</Button>}
       </div>
     </form>

@@ -7,8 +7,10 @@ import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
 import { createCosplay, updateCosplay } from '@/lib/data/cosplays'
-import type { Cosplay } from '@/lib/domain/types'
+import type { Cosplay, ImageFrame } from '@/lib/domain/types'
 import { validateLifecycleDates } from '@/lib/data/cosplay-helpers'
+import { DEFAULT_FRAME } from '@/lib/domain/image-frame'
+import { todayLocal } from '@/lib/domain/progress'
 import { uploadCover } from '@/lib/data/storage'
 import { createClient } from '@/lib/supabase/client'
 import { CoverUpload } from './CoverUpload'
@@ -37,6 +39,7 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
   const [color, setColor] = useState(cosplay?.color ?? ACCENT_COLORS[0])
   const [notes, setNotes] = useState(cosplay?.notes ?? '')
   const [cover, setCover] = useState<File | null>(null)
+  const [coverFrame, setCoverFrame] = useState<ImageFrame>({ ...DEFAULT_FRAME })
   const [nameError, setNameError] = useState<string | undefined>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,7 +76,9 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
       if (cover) {
         try {
           const path = await uploadCover(sb, created.user_id, created.id, cover)
-          await updateCosplay(sb, created.id, { cover_image_path: path })
+          await updateCosplay(sb, created.id, { cover_image_path: path, cover_frame: coverFrame }).catch(async () => {
+            await updateCosplay(sb, created.id, { cover_image_path: path })
+          })
         } catch {
           toast({ title: "Cosplay saved, but the cover didn't upload — add it later", emoji: '🙈' })
         }
@@ -95,8 +100,8 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
           <Input label="Variant" value={variant} onChange={(e) => setVariant(e.target.value)} placeholder="Super S, casual, …" />
           {editing && <Input label={`Budget (${currency})`} type="number" inputMode="decimal" min="0" step="0.01" value={budget} onChange={(e) => setBudget(e.target.value)} />}
           {editing && <Input label="Deadline (optional)" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} />}
-          {editing && <Input label="Started on" type="date" value={startedAt} onChange={(e) => setStartedAt(e.target.value)} />}
-          {editing && <Input label="Finished on" type="date" value={finishedAt} onChange={(e) => setFinishedAt(e.target.value)} />}
+          {editing && <Input label="Started on" type="date" max={todayLocal()} value={startedAt} onChange={(e) => setStartedAt(e.target.value)} />}
+          {editing && <Input label="Finished on" type="date" max={todayLocal()} value={finishedAt} onChange={(e) => setFinishedAt(e.target.value)} />}
         </div>
         <fieldset>
           <legend className="mb-1 text-sm font-semibold">Accent color</legend>
@@ -121,7 +126,7 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
             className="rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30"
           />
         </div>
-        {!editing && <CoverUpload file={cover} onChange={setCover} name={name} />}
+        {!editing && <CoverUpload file={cover} frame={coverFrame} onChange={setCover} onFrameChange={setCoverFrame} name={name} />}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-3">
           <Button type="submit" disabled={saving}>{saving ? 'Saving…' : editing ? 'Save changes 💾' : 'Create cosplay ✨'}</Button>

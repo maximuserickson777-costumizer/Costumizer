@@ -2,14 +2,16 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { CosplayDetail } from '@/components/cosplay/CosplayDetail'
 import { getCosplay } from '@/lib/data/cosplays'
-import { listAssignedEventIds, listEvents } from '@/lib/data/events'
+import { listAssignedEventLinks, listEvents } from '@/lib/data/events'
+import { listCosplayFixes } from '@/lib/data/fixes'
 import { listSteps } from '@/lib/data/item-steps'
 import { listItems } from '@/lib/data/items'
+import { listCosplayPhotos, listItemPhotos } from '@/lib/data/photos'
 import { getProfile } from '@/lib/data/profile'
 import { coverUrl } from '@/lib/data/storage'
 import { listTasks } from '@/lib/data/tasks'
 import { listTimeLogs } from '@/lib/data/time-logs'
-import type { ConEvent, ItemStep } from '@/lib/domain/types'
+import type { ConEvent, CosplayFix, CosplayPhoto, ItemPhoto, ItemStep } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/server'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -19,17 +21,26 @@ async function load(id: string) {
     const sb = await createClient()
     const cosplay = await getCosplay(sb, id)
     if (!cosplay) return { kind: 'missing' as const }
-    const [items, tasks, logs, profile, events, assigned] = await Promise.all([
+    const [items, tasks, logs, profile, events, assigned, cosplayPhotos, fixes] = await Promise.all([
       listItems(sb, id),
       listTasks(sb, id),
       listTimeLogs(sb, id),
       getProfile(sb),
       listEvents(sb).catch(() => [] as ConEvent[]),
-      listAssignedEventIds(sb, id).catch(() => [] as string[]),
+      listAssignedEventLinks(sb, id).catch(() => [] as { event_id: string; planned_day: string | null }[]),
+      listCosplayPhotos(sb, id).catch(() => [] as CosplayPhoto[]),
+      listCosplayFixes(sb, id).catch(() => [] as CosplayFix[]),
     ])
-    // Steps need migration 0005; degrade to "no steps" instead of failing the whole page.
-    const steps = await listSteps(sb, items.map((i) => i.id)).catch(() => [] as ItemStep[])
-    return { kind: 'ok' as const, cosplay, items, steps, tasks, logs, profile, events, assigned, cover: coverUrl(sb, cosplay.cover_image_path) }
+    const itemIds = items.map((i) => i.id)
+    const [steps, itemPhotos] = await Promise.all([
+      listSteps(sb, itemIds).catch(() => [] as ItemStep[]),
+      listItemPhotos(sb, itemIds).catch(() => [] as ItemPhoto[]),
+    ])
+    return {
+      kind: 'ok' as const,
+      cosplay, items, steps, cosplayPhotos, itemPhotos, fixes, tasks, logs, profile, events, assigned,
+      cover: coverUrl(sb, cosplay.cover_image_path),
+    }
   } catch {
     return { kind: 'error' as const }
   }
@@ -55,10 +66,13 @@ export default async function CosplayDetailPage({ params }: { params: Promise<{ 
       initialCosplay={data.cosplay}
       initialItems={data.items}
       initialSteps={data.steps}
+      initialCosplayPhotos={data.cosplayPhotos}
+      initialItemPhotos={data.itemPhotos}
+      initialFixes={data.fixes}
       initialTasks={data.tasks}
       initialLogs={data.logs}
       events={data.events}
-      assignedEventIds={data.assigned}
+      assignedEventLinks={data.assigned}
       currency={data.profile.currency}
       initialCoverUrl={data.cover}
     />

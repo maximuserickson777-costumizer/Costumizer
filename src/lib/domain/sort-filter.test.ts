@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   DEFAULT_FILTERS, filterCosplays, sortCosplays, tabCounts, seriesOptions, defaultDirection,
-  DEFAULT_CHIP_FILTERS, DEFAULT_SORTS, filterCosplaysChips, sortCosplaysMulti, chipCounts, parseListState,
+  DEFAULT_CHIP_FILTERS, DEFAULT_SORT, DEFAULT_SORTS, filterCosplaysChips, sortCosplaysMulti, chipCounts, parseListState,
 } from './sort-filter'
 import type { CosplaySummary } from './types'
 
@@ -94,19 +94,20 @@ describe('tabCounts / seriesOptions', () => {
 describe('chips filter', () => {
   const ids = (l: CosplaySummary[]) => l.map((c) => c.id)
   const all = [A, B, C, D]
-  it('hides archived by default, multi-select statuses', () => {
+  it('all shows non-archived, single-select tabs filter accurately', () => {
     expect(ids(filterCosplaysChips(all, DEFAULT_CHIP_FILTERS))).toEqual(['a', 'b', 'c'])
-    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, statuses: ['ideas', 'completed'] }))).toEqual(['a', 'c'])
-    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, statuses: ['archived', 'in_progress'] }))).toEqual(['b', 'd'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, tab: 'favourites' }))).toEqual(['a'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, tab: 'completed' }))).toEqual(['c'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, tab: 'in_progress' }))).toEqual(['b'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, tab: 'ideas' }))).toEqual(['a'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, tab: 'archived' }))).toEqual(['d'])
   })
-  it('combines favourites with statuses and search', () => {
-    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, favouritesOnly: true }))).toEqual(['a'])
-    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, favouritesOnly: true, statuses: ['archived'] }))).toEqual(['d'])
+  it('combines tab with search and series', () => {
     expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, search: 'fate' }))).toEqual(['a', 'c'])
-    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, overBudgetOnly: true }))).toEqual(['a'])
+    expect(ids(filterCosplaysChips(all, { ...DEFAULT_CHIP_FILTERS, tab: 'completed', series: 'Fate' }))).toEqual(['c'])
   })
-  it('counts chips', () => {
-    expect(chipCounts(all)).toEqual({ ideas: 1, in_progress: 1, completed: 1, archived: 1, favourites: 1 })
+  it('counts tabs', () => {
+    expect(chipCounts(all)).toEqual({ all: 3, favourites: 1, completed: 1, in_progress: 1, ideas: 1, archived: 1 })
   })
 })
 
@@ -153,15 +154,22 @@ describe('parseListState', () => {
     for (const raw of [null, undefined, 5, 'x', [], {}]) {
       const r = parseListState(raw)
       expect(r.filters).toEqual(DEFAULT_CHIP_FILTERS)
-      expect(r.sorts).toEqual(DEFAULT_SORTS)
+      expect(r.sort).toEqual(DEFAULT_SORT)
     }
   })
-  it('keeps valid values, drops invalid', () => {
+  it('keeps valid values, drops invalid, and migrates legacy formats', () => {
     const r = parseListState({
-      filters: { statuses: ['ideas', 'bogus', 'ideas'], favouritesOnly: true, search: 'rin', series: '', eventId: 'e1', overBudgetOnly: 'yes' },
-      sorts: [{ key: 'name', dir: 'asc' }, { key: 'nope', dir: 'asc' }, { key: 'time', dir: 'sideways' }, { key: 'name', dir: 'desc' }],
+      filters: { tab: 'completed', search: 'rin', series: '' },
+      sort: { key: 'time', dir: 'sideways' },
     })
-    expect(r.filters).toEqual({ statuses: ['ideas'], favouritesOnly: true, search: 'rin', series: null, eventId: 'e1', overBudgetOnly: false })
-    expect(r.sorts).toEqual([{ key: 'name', dir: 'asc' }, { key: 'time', dir: 'desc' }])
+    expect(r.filters).toEqual({ tab: 'completed', search: 'rin', series: null })
+    expect(r.sort).toEqual({ key: 'time', dir: 'desc' })
+
+    const legacy = parseListState({
+      filters: { statuses: ['ideas', 'bogus'], favouritesOnly: true },
+      sorts: [{ key: 'nope', dir: 'asc' }, { key: 'name', dir: 'asc' }],
+    })
+    expect(legacy.filters).toEqual({ tab: 'favourites', search: '', series: null })
+    expect(legacy.sort).toEqual({ key: 'name', dir: 'asc' })
   })
 })

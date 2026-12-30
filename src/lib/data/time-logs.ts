@@ -1,7 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TimeLog } from '@/lib/domain/types'
 
-export type TimeLogInput = { cosplay_id: string; minutes: number; note: string | null; logged_on: string }
+export type TimeLogInput = {
+  cosplay_id: string
+  item_id?: string | null
+  minutes: number
+  note: string | null
+  logged_on: string
+}
 
 export async function listTimeLogs(sb: SupabaseClient, cosplayId: string): Promise<TimeLog[]> {
   const { data, error } = await sb
@@ -14,7 +20,15 @@ export async function listTimeLogs(sb: SupabaseClient, cosplayId: string): Promi
 export async function createTimeLog(sb: SupabaseClient, input: TimeLogInput): Promise<TimeLog> {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) throw new Error('Not signed in')
-  const { data, error } = await sb.from('time_logs').insert({ ...input, user_id: user.id }).select().single()
+  const payload = {
+    cosplay_id: input.cosplay_id,
+    minutes: input.minutes,
+    note: input.note,
+    logged_on: input.logged_on,
+    user_id: user.id,
+    ...(input.item_id ? { item_id: input.item_id } : {}),
+  }
+  const { data, error } = await sb.from('time_logs').insert(payload).select().single()
   if (error) throw error
   return data as TimeLog
 }

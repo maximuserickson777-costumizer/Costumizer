@@ -1,6 +1,6 @@
 # 🧵✨ Cosplanner
 
-A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, add a cover picture, list the **items** you need to buy or make, tick off **tasks**, watch your budget and progress, log time, and assign costumes to upcoming **events**. Finishing things earns XP, levels, badges and confetti. 🎉
+A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, add a cover picture, list the **elements** you need to buy or make, tick off **tasks**, watch your budget and progress, log time, and assign costumes to upcoming **events**. Finishing things earns XP, levels, badges and confetti. 🎉
 
 ## What's inside
 
@@ -27,7 +27,7 @@ A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, ad
    2. `supabase/migrations/0002_storage.sql`
    3. `supabase/migrations/0003_user_stats.sql`
    4. `supabase/migrations/0004_preferences.sql` (**required for quick setup to save** — run it in the SQL editor; an existing account will see the quick setup once after you run it)
-   5. `supabase/migrations/0005_steps_and_order.sql` (**required for item steps and category ordering**)
+   5. `supabase/migrations/0005_steps_and_order.sql` (**required for element steps and category ordering**)
 3. **Authentication → Sign In / Providers → Email** → turn **off** "Confirm email" (for testing, so sign-ups log in immediately).
 4. **Authentication → URL Configuration**
    - Site URL: `http://localhost:3000`
@@ -66,7 +66,7 @@ npm run build    # production build check
 3. **Create a cosplay** – `/cosplays/new`: Character name, Series, Variant, accent colour and a cover image (up to **10 MB**). There is no budget or deadline on the create form; both are optional and editable later via **Edit**.
 4. **Cards / Icons** – On `/cosplays`, toggle between Cards (full names + pictures, progress front and centre) and Icons (small circles; hover shows name, progress and days left).
 5. **Chips, sort, filters** – Status chips (Ideas 💡, in progress, completed, archived, ⭐ favourites) are multi-select; click several at once. Sort chips are multi-select too: the badge shows the order, the arrow flips direction, **Reset** restores the default (Progress). Your choices are remembered.
-6. **Items** – Add items. When you add the **first** item to a cosplay with no budget, a prompt offers to set one (optional; there's also a **Set a budget** button in the stats row). Flip the **Buy / Make** toggle back and forth (status is kept). Tick the round **checkmark** at the start of an item to mark it done (untick to undo) and watch the big progress bar in the header move; the status pill still cycles the in-between states (Ordered / Making). Completing things fires confetti. Drag the **⠿ handles** to reorder items, move an item into another category, or reorder the category groups (keyboard: focus a handle, press Space, use the arrow keys, Space to drop) — reload to check the order stuck. Open **▾ Steps** under an item to add/check/delete the steps for making or buying it (the counter shows e.g. 2/5; steps don't change progress).
+6. **Elements** – Add elements. When you add the **first** element to a cosplay with no budget, a prompt offers to set one (optional; there's also a **Set a budget** button in the stats row). Flip the **Buy / Make** toggle back and forth (status is kept). Tick the round **checkmark** at the start of an element to mark it done (untick to undo) and watch the big progress bar in the header move; the status pill still cycles the in-between states (Ordered / Making). Completing things fires confetti. Drag the **⠿ handles** to reorder elements, move an element into another category, or reorder the category groups (keyboard: focus a handle, press Space, use the arrow keys, Space to drop) — reload to check the order stuck. Open **▾ Steps** under an element to add/check/delete the steps for making or buying it (the counter shows e.g. 2/5; steps don't change progress).
 7. **Price from a link** – Paste a product link and fetch the price. Etsy/Shopify-style pages usually work. Amazon often blocks fetching, so type the price manually. If the page's currency differs from yours you'll see a mismatch message.
 8. **Before you wear it** – Add maintenance/wear-day reminders (no due date) and tick them. They are a checklist only and **do not change progress**.
 9. **Timer** – Start the timer, reload the page (it keeps running), stop it. Also add a manual time log and pick its **date** (defaults to today; future dates are refused).

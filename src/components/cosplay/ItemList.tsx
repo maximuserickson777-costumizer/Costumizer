@@ -1,72 +1,118 @@
 'use client'
 
 import {
-  closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, pointerWithin, TouchSensor,
-  useSensor, useSensors, type Announcements, type CollisionDetection, type DragEndEvent, type DragOverEvent,
+  closestCenter, DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor,
+  useSensor, useSensors, type Announcements, type CollisionDetection, type DragEndEvent,
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { GripVertical } from 'lucide-react'
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
-import { categoryDragId, dragOverMove, finalDrop, itemsIn, moveCategory, parseCategoryDragId } from '@/lib/domain/item-dnd'
+import { categoryDragId, finalDrop, itemsIn, moveCategory, parseCategoryDragId } from '@/lib/domain/item-dnd'
 import { orderCategories, type OrderUpdate } from '@/lib/domain/item-order'
-import { ITEM_CATEGORIES, type Item, type ItemCategory, type ItemStep } from '@/lib/domain/types'
+import { ITEM_CATEGORIES, type Item, type ItemCategory, type ItemMode, type ItemPhoto, type ItemStep } from '@/lib/domain/types'
 import { ItemRow, type ItemRowProps } from './ItemRow'
 
-type RowHandlers = Omit<ItemRowProps, 'item' | 'steps'>
+export type ItemGroupBy = 'category' | 'mode'
+
+type RowHandlers = Omit<ItemRowProps, 'item' | 'steps' | 'photos' | 'sortable' | 'loggedMinutes'>
 
 export type ItemListProps = RowHandlers & {
   items: Item[]
+  groupBy: ItemGroupBy
   categoryOrder: string[] | null
   stepsByItem: Record<string, ItemStep[]>
+  photosByItem: Record<string, ItemPhoto[]>
+  minutesByItem?: Record<string, number>
   onReorderItems: (next: Item[], updates: OrderUpdate[]) => void
   onReorderCategories: (order: ItemCategory[]) => void
 }
 
 const NO_STEPS: ItemStep[] = []
+const NO_PHOTOS: ItemPhoto[] = []
 const catMeta = (c: ItemCategory) => ITEM_CATEGORIES.find((x) => x.value === c)!
+const MODE_GROUPS: { key: ItemMode; label: string }[] = [
+  { key: 'buy', label: 'Buy' },
+  { key: 'make', label: 'Make' },
+]
 
-/** Items in drop-target categories win over the category box; keyboard drags fall back to closestCenter. */
+/** Items only collide with items in their own assigned category; categories only collide with categories. */
 const collision: CollisionDetection = (args) => {
   const type = args.active.data.current?.type
-  const ofType = (t: string) => args.droppableContainers.filter((c) => c.data.current?.type === t)
-  if (type === 'category') return closestCenter({ ...args, droppableContainers: ofType('category') })
-  const hits = pointerWithin(args)
-  const itemHits = hits.filter((h) => !String(h.id).startsWith('cat:'))
-  if (itemHits.length) return itemHits
-  if (hits.length) return hits
-  return closestCenter({ ...args, droppableContainers: ofType('item') })
+  if (type === 'category') {
+    return closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) => c.data.current?.type === 'category'),
+    })
+  }
+  const activeCategory = args.active.data.current?.category
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(
+      (c) => c.data.current?.type === 'item' && c.data.current?.category === activeCategory,
+    ),
+  })
 }
 
-export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, onReorderCategories, ...row }: ItemListProps) {
+export function ItemList({
+  items, groupBy, categoryOrder, stepsByItem, photosByItem, minutesByItem,
+  onReorderItems, onReorderCategories, ...row
+}: ItemListProps) {
   const dndId = useId()
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
-  // While an item is being dragged we work on a local copy so it can hop between categories.
-  const [drag, setDrag] = useState<{ id: string; kind: 'item' | 'category'; items: Item[]; cats: ItemCategory[] } | null>(null)
-  const dragRef = useRef<typeof drag>(null) // source of truth for event handlers (render closures can be stale)
+  const [drag, setDrag] = useState<{ id: string; kind: 'item' | 'category' } | null>(null)
+  const dragRef = useRef<typeof drag>(null)
   const setDragState = (d: typeof drag) => { dragRef.current = d; setDrag(d) }
-  const shown = drag?.items ?? items
 
-  const present = useMemo(() => {
-    const set = new Set(shown.map((i) => i.category))
-    drag?.cats.forEach((c) => set.add(c)) // keep emptied groups visible mid-drag
-    return [...set]
-  }, [shown, drag])
+  const present = useMemo(() => [...new Set(items.map((i) => i.category))], [items])
   const cats = orderCategories(categoryOrder, present)
 
   if (items.length === 0) {
-    return <p className="rounded-2xl bg-lilac/15 p-4 text-center text-ink/70">No items yet — add the first thing you need for this cosplay 🧵</p>
+    return <p className="rounded-2xl bg-lilac/15 p-4 text-center text-ink/70">No elements yet — add the first thing you need for this cosplay 🧵</p>
+  }
+
+  if (groupBy === 'mode') {
+    return (
+      <div className="flex flex-col gap-5">
+        {MODE_GROUPS.map(({ key, label }) => {
+          const groupItems = items.filter((i) => i.mode === key)
+          if (groupItems.length === 0) return null
+          const done = groupItems.filter((i) => i.status === 'done').length
+          return (
+            <section key={key} aria-label={label} className="rounded-2xl">
+              <h3 className="font-display mb-2 flex items-center gap-2 text-lg font-semibold">
+                {label}
+                <span className="rounded-full bg-lilac/25 px-2 py-0.5 text-xs">{done}/{groupItems.length}</span>
+              </h3>
+              <ul className="flex flex-col gap-2">
+                {groupItems.map((item) => (
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    sortable={false}
+                    loggedMinutes={minutesByItem?.[item.id] ?? 0}
+                    steps={stepsByItem[item.id] ?? NO_STEPS}
+                    photos={photosByItem[item.id] ?? NO_PHOTOS}
+                    {...row}
+                  />
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+      </div>
+    )
   }
 
   const nameOf = (id: string | number) => {
     const c = parseCategoryDragId(String(id))
     if (c) return `${catMeta(c).label} category`
-    return items.find((i) => i.id === id)?.name ?? 'item'
+    return items.find((i) => i.id === id)?.name ?? 'element'
   }
   const announcements: Announcements = {
     onDragStart: ({ active }) => `Picked up ${nameOf(active.id)}.`,
@@ -77,14 +123,7 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
 
   function onDragStart({ active }: DragStartEvent) {
     const kind = parseCategoryDragId(String(active.id)) ? 'category' : 'item'
-    setDragState({ id: String(active.id), kind, items, cats: [...new Set(items.map((i) => i.category))] })
-  }
-
-  function onDragOver({ active, over }: DragOverEvent) {
-    const d = dragRef.current
-    if (!over || d?.kind !== 'item') return
-    const next = dragOverMove(d.items, String(active.id), String(over.id))
-    if (next !== d.items) setDragState({ ...d, items: next })
+    setDragState({ id: String(active.id), kind })
   }
 
   function onDragEnd({ active, over }: DragEndEvent) {
@@ -93,37 +132,42 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
     if (!d || !over) return
     if (d.kind === 'category') {
       const from = parseCategoryDragId(String(active.id))
-      const to = over ? parseCategoryDragId(String(over.id)) : null
+      const to = parseCategoryDragId(String(over.id))
       if (from && to && from !== to) onReorderCategories(moveCategory(cats, from, to))
       return
     }
-    const { items: next, updates } = finalDrop(items, d.items, String(active.id), over ? String(over.id) : null)
+    const { items: next, updates } = finalDrop(items, items, String(active.id), String(over.id))
     if (updates.length) onReorderItems(next, updates)
   }
 
-  const activeItem = drag?.kind === 'item' ? shown.find((i) => i.id === drag.id) : undefined
+  const activeItem = drag?.kind === 'item' ? items.find((i) => i.id === drag.id) : undefined
   const activeCat = drag?.kind === 'category' ? parseCategoryDragId(drag.id) : null
 
   return (
     <DndContext
       id={dndId} sensors={sensors} collisionDetection={collision} accessibility={{ announcements }}
-      onDragStart={onDragStart} onDragOver={onDragOver} onDragEnd={onDragEnd} onDragCancel={() => setDragState(null)}
+      onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setDragState(null)}
     >
       <SortableContext items={cats.map(categoryDragId)} strategy={verticalListSortingStrategy}>
         <div className="flex flex-col gap-5">
           {cats.map((c) => {
-            const groupItems = itemsIn(shown, c)
+            const groupItems = itemsIn(items, c)
             const done = groupItems.filter((i) => i.status === 'done').length
             return (
               <CategoryGroup key={c} category={c} count={`${done}/${groupItems.length}`}>
                 <SortableContext items={groupItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
                   <ul className="flex min-h-12 flex-col gap-2">
                     {groupItems.map((item) => (
-                      <ItemRow key={item.id} item={item} steps={stepsByItem[item.id] ?? NO_STEPS} {...row} />
+                      <ItemRow
+                        key={item.id}
+                        item={item}
+                        sortable
+                        loggedMinutes={minutesByItem?.[item.id] ?? 0}
+                        steps={stepsByItem[item.id] ?? NO_STEPS}
+                        photos={photosByItem[item.id] ?? NO_PHOTOS}
+                        {...row}
+                      />
                     ))}
-                    {groupItems.length === 0 && (
-                      <li className="rounded-2xl border-2 border-dashed border-lilac/60 p-3 text-center text-sm text-ink/60">Drop here ✨</li>
-                    )}
                   </ul>
                 </SortableContext>
               </CategoryGroup>
@@ -134,11 +178,11 @@ export function ItemList({ items, categoryOrder, stepsByItem, onReorderItems, on
       <DragOverlay dropAnimation={null}>
         {activeItem ? (
           <div className="font-display flex items-center gap-2 rounded-2xl border-2 border-lilac bg-white p-3 text-lg font-semibold shadow-lg">
-            <GripVertical size={18} aria-hidden /> <span aria-hidden="true">{catMeta(activeItem.category).emoji}</span> {activeItem.name}
+            <GripVertical size={18} aria-hidden /> {activeItem.name}
           </div>
         ) : activeCat ? (
           <div className="font-display flex items-center gap-2 rounded-2xl border-2 border-lilac bg-white p-3 text-lg font-semibold shadow-lg">
-            <GripVertical size={18} aria-hidden /> <span aria-hidden="true">{catMeta(activeCat).emoji}</span> {catMeta(activeCat).label}
+            <GripVertical size={18} aria-hidden /> {catMeta(activeCat).label}
           </div>
         ) : null}
       </DragOverlay>
@@ -165,7 +209,7 @@ function CategoryGroup({ category, count, children }: { category: ItemCategory; 
         >
           <GripVertical size={18} aria-hidden />
         </button>
-        <span aria-hidden="true">{meta.emoji}</span> {meta.label}
+        {meta.label}
         <span className="rounded-full bg-lilac/25 px-2 py-0.5 text-xs">{count}</span>
       </h3>
       {children}

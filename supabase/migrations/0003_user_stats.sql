@@ -1,5 +1,6 @@
 -- Per-user aggregate stats (drives achievements). security_invoker so RLS applies. Safe to re-run.
 
+drop view if exists public.user_stats;
 create or replace view public.user_stats with (security_invoker = true) as
 select
   p.id as user_id,

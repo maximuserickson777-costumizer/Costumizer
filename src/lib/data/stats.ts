@@ -8,7 +8,7 @@ export async function getUserStats(sb: SupabaseClient): Promise<UserStats> {
     if (!user) return EMPTY_STATS
     const { data, error } = await sb.from('user_stats').select('*').eq('user_id', user.id).maybeSingle()
     if (error || !data) return { ...EMPTY_STATS, user_id: user.id }
-    return data as UserStats
+    return { ...EMPTY_STATS, ...(data as Partial<UserStats>), user_id: user.id }
   } catch {
     return EMPTY_STATS
   }

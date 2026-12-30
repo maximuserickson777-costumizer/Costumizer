@@ -11,10 +11,6 @@ export function taskDonePatch(isDone: boolean, now: Date = new Date()): { is_don
   return { is_done: isDone, done_at: isDone ? now.toISOString() : null }
 }
 
-/** XP an item is worth when finished (mirrors computeXp). */
-export const itemXp = (mode: 'buy' | 'make') => (mode === 'make' ? 15 : 10)
-export const TASK_XP = 3
-
 // ---------- Lifecycle ----------
 type LifecyclePatch = Partial<Pick<Cosplay, 'status' | 'started_at' | 'finished_at'>>
 
@@ -23,10 +19,11 @@ export function startPatch(on: string | Date = new Date()): LifecyclePatch {
   return { status: 'in_progress', started_at: typeof on === 'string' ? on : todayLocal(on) }
 }
 
-/** `on` is the user-chosen finish date; a missing start date falls back to the finish date. */
+/** `on` is the user-chosen finish date; a missing or later start date is adjusted to match. */
 export function completePatch(c: Pick<Cosplay, 'started_at'>, on: string | Date = new Date()): LifecyclePatch {
   const day = typeof on === 'string' ? on : todayLocal(on)
-  return { status: 'completed', finished_at: day, started_at: c.started_at ?? day }
+  const started_at = !c.started_at || day < c.started_at ? day : c.started_at
+  return { status: 'completed', finished_at: day, started_at }
 }
 
 export function reopenPatch(): LifecyclePatch {
@@ -56,7 +53,7 @@ export function insertLog<T extends { logged_on: string }>(logs: T[], log: T): T
 
 // ---------- Timer ----------
 export const TIMER_KEY = 'cosplanner.timer'
-export type TimerState = { cosplayId: string; startedAt: number }
+export type TimerState = { cosplayId: string; startedAt: number; itemId?: string | null }
 
 export function parseTimer(raw: string | null): TimerState | null {
   if (!raw) return null
@@ -64,7 +61,8 @@ export function parseTimer(raw: string | null): TimerState | null {
     const v = JSON.parse(raw) as Partial<TimerState> | null
     if (!v || typeof v.cosplayId !== 'string' || !v.cosplayId) return null
     if (typeof v.startedAt !== 'number' || !Number.isFinite(v.startedAt) || v.startedAt <= 0) return null
-    return { cosplayId: v.cosplayId, startedAt: v.startedAt }
+    const itemId = typeof v.itemId === 'string' && v.itemId ? v.itemId : null
+    return itemId ? { cosplayId: v.cosplayId, startedAt: v.startedAt, itemId } : { cosplayId: v.cosplayId, startedAt: v.startedAt }
   } catch {
     return null
   }

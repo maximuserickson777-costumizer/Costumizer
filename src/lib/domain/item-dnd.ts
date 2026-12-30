@@ -18,27 +18,16 @@ export function itemsIn<T extends Orderable>(items: T[], category: ItemCategory)
   return items.filter((i) => i.category === category).sort((a, b) => a.position - b.position)
 }
 
-/** Category the drag is hovering: a category group itself, or the group of the hovered item. */
-function targetCategory(items: Orderable[], overId: string): ItemCategory | null {
-  return parseCategoryDragId(overId) ?? items.find((i) => i.id === overId)?.category ?? null
-}
-
 /**
- * While dragging: when the active item hovers a different category (its group or one of its items),
- * move it there (before the hovered item, or at the end of the group). Returns the same array when nothing changes.
+ * Items cannot be dragged out of their assigned category, so drag-over never hops categories.
  */
-export function dragOverMove<T extends Orderable>(items: T[], activeId: string, overId: string): T[] {
-  const active = items.find((i) => i.id === activeId)
-  const to = targetCategory(items, overId)
-  if (!active || !to || to === active.category || overId === activeId) return items
-  const target = itemsIn(items, to)
-  const overIdx = target.findIndex((i) => i.id === overId)
-  return moveItem(items, activeId, to, overIdx === -1 ? target.length : overIdx).items
+export function dragOverMove<T extends Orderable>(items: T[]): T[] {
+  return items
 }
 
 /**
- * On drop: `current` is the in-drag list (the item may already sit in its new category).
- * Resolves the final category + index and diffs against `original` to get the rows to save.
+ * On drop: only reorders within the active item's own assigned category.
+ * Dropping over another category or non-item is a no-op.
  */
 export function finalDrop<T extends Orderable>(
   original: T[],
@@ -46,12 +35,13 @@ export function finalDrop<T extends Orderable>(
   activeId: string,
   overId: string | null,
 ): { items: T[]; updates: OrderUpdate[] } {
+  if (!overId || overId === activeId) return { items: original, updates: [] }
   const active = current.find((i) => i.id === activeId)
   if (!active) return { items: original, updates: [] }
   const list = itemsIn(current, active.category)
-  const oldIndex = list.findIndex((i) => i.id === activeId)
-  const overIdx = overId ? list.findIndex((i) => i.id === overId) : -1
-  return moveItem(original, activeId, active.category, overIdx === -1 ? oldIndex : overIdx)
+  const overIdx = list.findIndex((i) => i.id === overId)
+  if (overIdx === -1) return { items: original, updates: [] }
+  return moveItem(original, activeId, active.category, overIdx)
 }
 
 /** Reorder a category list: move `active` to where `over` is. */

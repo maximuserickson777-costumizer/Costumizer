@@ -13,16 +13,22 @@ export type CosplayInput = {
 }
 
 export type CosplayPatch = Partial<
-  CosplayInput & Pick<Cosplay, 'status' | 'is_favourite' | 'is_archived' | 'started_at' | 'finished_at' | 'cover_image_path' | 'category_order'>
+  CosplayInput & Pick<Cosplay, 'status' | 'is_favourite' | 'is_archived' | 'started_at' | 'finished_at' | 'cover_image_path' | 'cover_frame' | 'category_order'>
 >
 
 export async function listCosplaySummaries(sb: SupabaseClient): Promise<CosplaySummary[]> {
-  const { data, error } = await sb
+  const primary = await sb
     .from('cosplays')
-    .select('*, items(price,quantity,status), time_logs(minutes), cosplay_events(event_id)')
+    .select('*, items(price,quantity,status,item_steps(is_done)), time_logs(minutes), cosplay_events(event_id,planned_day,events(start_date))')
     .order('updated_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []).map((r) => toSummary(r as never))
+  if (!primary.error) return (primary.data ?? []).map((r) => toSummary(r as never))
+  // Graceful fallback if migration 0005 (item_steps) hasn't been applied yet.
+  const fallback = await sb
+    .from('cosplays')
+    .select('*, items(price,quantity,status), time_logs(minutes), cosplay_events(event_id,planned_day,events(start_date))')
+    .order('updated_at', { ascending: false })
+  if (fallback.error) throw fallback.error
+  return (fallback.data ?? []).map((r) => toSummary(r as never))
 }
 
 export async function getCosplay(sb: SupabaseClient, id: string): Promise<Cosplay | null> {
@@ -46,12 +52,27 @@ export async function updateCosplay(sb: SupabaseClient, id: string, patch: Cospl
 }
 
 export async function deleteCosplay(sb: SupabaseClient, id: string): Promise<void> {
-  const { data: row } = await sb.from('cosplays').select('cover_image_path').eq('id', id).maybeSingle()
+  const [{ data: row }, { data: cPhotos }, { data: items }] = await Promise.all([
+    sb.from('cosplays').select('cover_image_path').eq('id', id).maybeSingle(),
+    sb.from('cosplay_photos').select('storage_path').eq('cosplay_id', id).then((r) => r, () => ({ data: null })),
+    sb.from('items').select('id').eq('cosplay_id', id).then((r) => r, () => ({ data: null })),
+  ])
+  const itemIds = ((items as { id: string }[] | null) ?? []).map((i) => i.id)
+  const iPhotos = itemIds.length
+    ? await sb.from('item_photos').select('storage_path').in('item_id', itemIds).then((r) => r.data, () => null)
+    : null
   const cover = (row as { cover_image_path: string | null } | null)?.cover_image_path ?? null
+  const refPaths = [
+    ...(((cPhotos as { storage_path: string }[] | null) ?? []).map((p) => p.storage_path)),
+    ...(((iPhotos as { storage_path: string }[] | null) ?? []).map((p) => p.storage_path)),
+  ]
   const { error } = await sb.from('cosplays').delete().eq('id', id)
   if (error) throw error
   if (cover) {
     // Best effort: an orphaned file isn't worth failing the delete for.
     await sb.storage.from('cosplay-covers').remove([cover]).catch(() => undefined)
+  }
+  if (refPaths.length) {
+    await sb.storage.from('reference-photos').remove(refPaths).catch(() => undefined)
   }
 }

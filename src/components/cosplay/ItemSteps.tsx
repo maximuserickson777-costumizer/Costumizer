@@ -3,6 +3,7 @@
 import { Trash2 } from 'lucide-react'
 import { useId, useState, type FormEvent } from 'react'
 import { stepsLabel } from '@/lib/data/detail-helpers'
+import { stepsProgressPercent } from '@/lib/domain/progress'
 import type { ItemStep } from '@/lib/domain/types'
 
 export type ItemStepsProps = {
@@ -13,12 +14,13 @@ export type ItemStepsProps = {
   onDelete: (step: ItemStep) => void
 }
 
-/** "▾ Steps (2/5)" disclosure: a little checklist of how to make or buy one item. */
+/** "▾ Steps (2/5)" disclosure with inline progress bar. */
 export function ItemSteps({ itemName, steps, onAdd, onToggle, onDelete }: ItemStepsProps) {
   const panelId = useId()
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
+  const pct = stepsProgressPercent(steps)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -34,13 +36,30 @@ export function ItemSteps({ itemName, steps, onAdd, onToggle, onDelete }: ItemSt
 
   return (
     <div className="w-full">
-      <button
-        type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}
-        className="rounded-full px-2 py-0.5 text-xs font-semibold text-ink/70 hover:bg-lilac/20 focus-visible:outline-2 focus-visible:outline-ink"
-      >
-        <span aria-hidden="true" className={`inline-block transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}>▾</span>{' '}
-        {stepsLabel(steps)}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((o) => !o)}
+          className="rounded-full px-2 py-0.5 text-xs font-semibold text-ink/70 hover:bg-lilac/20 focus-visible:outline-2 focus-visible:outline-ink"
+        >
+          <span aria-hidden="true" className={`inline-block transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}>▾</span>{' '}
+          {stepsLabel(steps)}
+        </button>
+        {steps.length > 0 && (
+          <div
+            role="progressbar"
+            aria-label={`${itemName} steps progress`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={pct}
+            className="h-2 w-24 overflow-hidden rounded-full bg-ink/10"
+          >
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-lilac to-candy transition-[width] duration-300 motion-reduce:transition-none"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+        )}
+      </div>
       {open && (
         <div id={panelId} className="mt-1 rounded-2xl bg-lilac/10 p-2">
           {steps.length === 0 && <p className="px-2 py-1 text-xs text-ink/60">Break {itemName} into little steps — e.g. pattern, cut, sew 🪡</p>}

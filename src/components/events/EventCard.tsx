@@ -31,7 +31,7 @@ export function EventCard({ event, cosplays, sb, past = false }: { event: ConEve
             <ul className="flex -space-x-2" aria-label="Assigned cosplays">
               {cosplays.slice(0, 5).map((c) => (
                 <li key={c.id} title={c.character_name} className="relative h-10 w-10 overflow-hidden rounded-full border-2 border-white bg-white shadow">
-                  <CosplayCover url={coverUrl(sb, c.cover_image_path)} name={c.character_name} className="!text-base" />
+                  <CosplayCover url={coverUrl(sb, c.cover_image_path)} name={c.character_name} frame={c.cover_frame} className="!text-base" />
                 </li>
               ))}
               {total > 5 && <li className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white bg-lilac/30 text-xs font-bold shadow">+{total - 5}</li>}

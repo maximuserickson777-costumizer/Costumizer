@@ -1,17 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useId, useState } from 'react'
-import { Archive, ArchiveRestore, Pencil, Trash2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useState, type DragEvent } from 'react'
+import { Archive, ArchiveRestore, Crop, Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { ImageFrameModal } from '@/components/ui/ImageFrameModal'
+import { ImageLightbox } from '@/components/ui/ImageLightbox'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import { ProgressRing } from '@/components/ui/ProgressRing'
 import { useToday } from '@/components/ui/useToday'
-import { deadlineLabel, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
+import { validateCoverFile } from '@/lib/data/cosplay-helpers'
+import { deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
 import {
   budgetRemaining, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, spent, todayLocal,
 } from '@/lib/domain/progress'
-import type { Cosplay, Item, TimeLog } from '@/lib/domain/types'
+import type { Cosplay, EventDeadlineLink, ImageFrame, Item, ItemStep, TimeLog } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
 import { CosplayForm } from './CosplayForm'
 import { STATUS_LABELS } from './CosplayCard'
@@ -19,8 +23,10 @@ import { STATUS_LABELS } from './CosplayCard'
 export type CosplayHeaderProps = {
   cosplay: Cosplay
   coverUrl: string | null
-  items: Pick<Item, 'price' | 'quantity' | 'status'>[]
+  items: Pick<Item, 'id' | 'mode' | 'price' | 'quantity' | 'status'>[]
+  stepsByItem: Record<string, ItemStep[]>
   logs: Pick<TimeLog, 'minutes'>[]
+  eventDeadlines?: EventDeadlineLink[]
   currency: string
   busy: boolean
   /** Called with the chosen start date (YYYY-MM-DD). */
@@ -33,7 +39,8 @@ export type CosplayHeaderProps = {
   onToggleArchive: () => void
   onSaved: (c: Cosplay) => void
   onDelete: () => Promise<void> | void
-  onCoverFile: (file: File) => void
+  onCoverFile: (file: File, frame: ImageFrame) => Promise<void> | void
+  onCoverFrame: (frame: ImageFrame) => Promise<void> | void
 }
 
 const STATUS_STYLES = { planning: 'bg-butter/60', in_progress: 'bg-sky/60', completed: 'bg-mint/70' } as const
@@ -45,26 +52,89 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [dateModal, setDateModal] = useState<{ kind: 'start' | 'complete'; value: string; error: string | null } | null>(null)
+  const [coverDragOver, setCoverDragOver] = useState(false)
+  const [pendingCover, setPendingCover] = useState<File | null>(null)
+  const [coverError, setCoverError] = useState<string | null>(null)
+  const [framingExisting, setFramingExisting] = useState(false)
+  const [savingCover, setSavingCover] = useState(false)
+  const [lightboxOpen, setLightboxOpen] = useState(false)
 
-  const pct = progressPercent(p.items, c.status)
+  const pendingCoverUrl = useMemo(() => (pendingCover ? URL.createObjectURL(pendingCover) : null), [pendingCover])
+  useEffect(() => {
+    return () => { if (pendingCoverUrl) URL.revokeObjectURL(pendingCoverUrl) }
+  }, [pendingCoverUrl])
+
+  const pct = progressPercent(p.items, c.status, p.stepsByItem)
   const total = spent(p.items)
   const est = estimatedTotal(p.items)
   const left = budgetRemaining(c.budget, total)
-  // Day counters depend on the viewer's local date, so they render after hydration only.
+  const totalMins = minutesSpent(p.logs)
+  // Day/hour counters depend on the viewer's local clock, so render after hydration only.
   const today = useToday()
-  const urgent = today ? isDeadlineUrgent(c.deadline, c.status) : false
-  const countdown = today ? deadlineLabel(c.deadline, c.status) : null
+  const resolvedDeadline = today ? effectiveDeadline(c.deadline, p.eventDeadlines) : null
+  const urgent = today ? isDeadlineUrgent(resolvedDeadline, c.status) : false
+  const countdown = today ? deadlineLabel(resolvedDeadline, c.status) : null
   const elapsed = today ? elapsedLabel(c.started_at, c.finished_at, c.status) : null
   const doneCount = p.items.filter((i) => i.status === 'done').length
+  const buyItems = p.items.filter((i) => i.mode === 'buy')
+  const makeItems = p.items.filter((i) => i.mode === 'make')
+  const buyDone = buyItems.filter((i) => i.status === 'done').length
+  const makeDone = makeItems.filter((i) => i.status === 'done').length
+  const allSteps = Object.values(p.stepsByItem).flat()
+  const stepsDone = allSteps.filter((s) => s.is_done).length
+  const buyShare = p.items.length > 0 ? Math.round((buyItems.length / p.items.length) * 100) : 50
   const accent = c.color ?? undefined
   const showMoney = c.budget !== null || total > 0 || est > 0
+
+  function stageCoverFile(file: File | null) {
+    if (!file) return
+    const problem = validateCoverFile(file)
+    if (problem) { setCoverError(problem); return }
+    setCoverError(null)
+    setPendingCover(file)
+  }
+
+  function handleCoverDragOver(e: DragEvent<HTMLDivElement>) {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setCoverDragOver(true)
+  }
+
+  function handleCoverDrop(e: DragEvent<HTMLDivElement>) {
+    if (!e.dataTransfer.types.includes('Files')) return
+    e.preventDefault()
+    setCoverDragOver(false)
+    const dropped = Array.from(e.dataTransfer.files).find((f) => f.type.startsWith('image/')) ?? e.dataTransfer.files[0] ?? null
+    stageCoverFile(dropped)
+  }
+
+  async function saveNewCover(frame: ImageFrame) {
+    if (!pendingCover) return
+    setSavingCover(true)
+    try {
+      await p.onCoverFile(pendingCover, frame)
+      setPendingCover(null)
+    } finally {
+      setSavingCover(false)
+    }
+  }
+
+  async function saveExistingFrame(frame: ImageFrame) {
+    setSavingCover(true)
+    try {
+      await p.onCoverFrame(frame)
+      setFramingExisting(false)
+    } finally {
+      setSavingCover(false)
+    }
+  }
 
   const openDate = (kind: 'start' | 'complete') => setDateModal({ kind, value: todayLocal(), error: null })
   async function confirmDate() {
     if (!dateModal) return
     const error = dateModal.kind === 'start'
       ? validateStartDate(dateModal.value)
-      : validateFinishDate(dateModal.value, c.started_at)
+      : validateFinishDate(dateModal.value)
     if (error) { setDateModal({ ...dateModal, error }); return }
     const { kind, value } = dateModal
     setDateModal(null)
@@ -74,19 +144,52 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   return (
     <header className="sticker !transform-none overflow-hidden" style={accent ? { borderColor: accent } : undefined}>
       <div className="flex flex-col gap-5 p-5 sm:flex-row">
-        <div className="relative mx-auto h-40 w-40 shrink-0 overflow-hidden rounded-3xl border-2 border-ink/10 sm:mx-0">
-          <CosplayCover url={p.coverUrl} name={c.character_name} />
-          <label
-            htmlFor={coverInput}
-            className="absolute inset-x-0 bottom-0 cursor-pointer bg-ink/60 py-1 text-center text-xs font-semibold text-white focus-within:bg-ink/80 hover:bg-ink/75"
+        <div className="mx-auto flex shrink-0 flex-col items-center gap-1 sm:mx-0">
+          <div
+            onDragOver={handleCoverDragOver}
+            onDragEnter={handleCoverDragOver}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setCoverDragOver(false) }}
+            onDrop={handleCoverDrop}
+            className={`relative h-40 w-40 overflow-hidden rounded-3xl border-2 transition ${
+              coverDragOver ? 'border-candy ring-4 ring-candy/30' : 'border-ink/10'
+            }`}
           >
-            📸 Change cover
-          </label>
-          <input
-            id={coverInput} type="file" accept="image/*" className="sr-only"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) p.onCoverFile(f); e.target.value = '' }}
-          />
+            {p.coverUrl ? (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                aria-label={`View ${c.character_name} cover photo`}
+                className="block h-full w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+              >
+                <CosplayCover url={p.coverUrl} name={c.character_name} frame={c.cover_frame} />
+              </button>
+            ) : (
+              <CosplayCover url={null} name={c.character_name} />
+            )}
+            {p.coverUrl && (
+              <button
+                type="button"
+                onClick={() => setFramingExisting(true)}
+                aria-label="Frame cover photo"
+                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-ink shadow hover:bg-lilac/30 focus-visible:outline-2 focus-visible:outline-ink"
+              >
+                <Crop size={14} aria-hidden />
+              </button>
+            )}
+            <label
+              htmlFor={coverInput}
+              className="absolute inset-x-0 bottom-0 cursor-pointer bg-ink/60 py-1 text-center text-xs font-semibold text-white focus-within:bg-ink/80 hover:bg-ink/75"
+            >
+              {coverDragOver ? 'Drop cover ✨' : '📸 Change cover'}
+            </label>
+            <input
+              id={coverInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="sr-only"
+              onChange={(e) => { stageCoverFile(e.target.files?.[0] ?? null); e.target.value = '' }}
+            />
+          </div>
+          {coverError && <p role="alert" className="max-w-40 text-center text-xs text-red-600">{coverError}</p>}
         </div>
+
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div>
             <Link href="/cosplays" className="text-sm font-semibold underline">← All cosplays</Link>
@@ -96,15 +199,21 @@ export function CosplayHeader(p: CosplayHeaderProps) {
               {c.is_archived && <span className="rounded-full bg-ink/10 px-3 py-1 text-xs font-bold">📦 Archived</span>}
             </div>
             <p className="text-ink/70">{[c.series, c.variant].filter(Boolean).join(' · ') || 'No series yet'}</p>
-            {(c.started_at || c.finished_at) && (
-              <p className="text-xs text-ink/60">
-                {c.started_at && <>Started {c.started_at}</>}{c.started_at && c.finished_at && ' · '}{c.finished_at && <>Finished {c.finished_at}</>}
+            {(c.started_at || c.finished_at || elapsed) && (
+              <p className="text-xs text-ink/65">
+                {c.started_at && <>Started {c.started_at}</>}
+                {c.started_at && c.finished_at && ' · '}
+                {c.finished_at && <>Finished {c.finished_at}</>}
+                {(c.started_at || c.finished_at) && elapsed && ' · '}
+                {elapsed && <span className="font-semibold text-ink/80">🗓️ {elapsed}</span>}
               </p>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {c.status === 'planning' && <Button onClick={() => openDate('start')} disabled={p.busy}>Start cosplay ✂️</Button>}
-            {c.status === 'in_progress' && <Button onClick={() => openDate('complete')} disabled={p.busy}>Mark complete 🎉</Button>}
+            {(c.status === 'planning' || c.status === 'in_progress') && (
+              <Button variant={c.status === 'planning' ? 'secondary' : 'primary'} onClick={() => openDate('complete')} disabled={p.busy}>Mark complete 🎉</Button>
+            )}
             {c.status === 'completed' && <Button variant="secondary" onClick={p.onReopen} disabled={p.busy}>Reopen</Button>}
             <Button variant="ghost" size="sm" onClick={p.onToggleFavourite} aria-pressed={c.is_favourite}>
               <span aria-hidden="true">{c.is_favourite ? '⭐' : '☆'}</span> {c.is_favourite ? 'Unfavourite' : 'Favourite'}
@@ -116,6 +225,43 @@ export function CosplayHeader(p: CosplayHeaderProps) {
             <Button variant="danger" size="sm" onClick={() => setConfirming(true)}><Trash2 size={16} aria-hidden /> Delete</Button>
           </div>
         </div>
+
+        <aside
+          aria-label="Cosplay summary"
+          className="flex shrink-0 items-center gap-3.5 rounded-3xl border-2 border-ink/10 bg-gradient-to-br from-lilac/15 via-white to-candy/15 px-4 py-3 sm:self-center"
+        >
+          <ProgressRing value={pct} size={80} stroke={8} color={accent ?? 'var(--color-candy)'} decorative>
+            <span className="font-display text-lg font-bold tabular-nums">{pct}%</span>
+          </ProgressRing>
+          <div className="flex min-w-[138px] flex-col gap-1.5 text-xs">
+            <div className="flex items-center justify-between gap-3 font-semibold">
+              <span className="text-ink/70">Elements</span>
+              <span className="tabular-nums">{doneCount}/{p.items.length}</span>
+            </div>
+            {p.items.length > 0 && (
+              <div className="flex flex-col gap-1">
+                <div className="flex h-2 w-full overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
+                  <div className="h-full bg-butter" style={{ width: `${buyShare}%` }} />
+                  <div className="h-full bg-lilac" style={{ width: `${100 - buyShare}%` }} />
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-ink/70 tabular-nums">
+                  <span>🛒 {buyDone}/{buyItems.length}</span>
+                  <span>🪡 {makeDone}/{makeItems.length}</span>
+                </div>
+              </div>
+            )}
+            {allSteps.length > 0 && (
+              <div className="flex items-center justify-between gap-3 font-semibold text-ink/75">
+                <span>Steps</span>
+                <span className="tabular-nums">{stepsDone}/{allSteps.length}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3 border-t border-ink/10 pt-1 font-semibold text-ink/80">
+              <span>⏱️ {formatMinutes(totalMins)}</span>
+              {showMoney && <span>{formatMoney(total, p.currency)}</span>}
+            </div>
+          </div>
+        </aside>
       </div>
 
       <div className="flex flex-col gap-3 border-t-2 border-ink/10 bg-white/60 p-5">
@@ -125,7 +271,9 @@ export function CosplayHeader(p: CosplayHeaderProps) {
             <span className="text-lg font-semibold">done</span>
           </p>
           <p className="text-sm font-semibold text-ink/70">
-            {c.status === 'completed' ? 'All finished! 🎉' : `${doneCount} of ${p.items.length} item${p.items.length === 1 ? '' : 's'} checked off`}
+            {c.status === 'completed'
+              ? 'All finished! 🎉'
+              : `${doneCount} of ${p.items.length} element${p.items.length === 1 ? '' : 's'} checked off${allSteps.length > 0 ? ` · ${stepsDone}/${allSteps.length} steps` : ''}`}
           </p>
         </div>
         <div
@@ -141,8 +289,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
           {countdown && (
             <span className={`rounded-full px-3 py-1 ${urgent ? 'bg-red-100 text-red-700' : 'bg-sky/30'}`}>📅 {countdown}</span>
           )}
-          {elapsed && <span className="rounded-full bg-butter/50 px-3 py-1">🗓️ {elapsed}</span>}
-          <span className="rounded-full bg-lilac/25 px-3 py-1">⏱️ {formatMinutes(minutesSpent(p.logs))}</span>
+          <span className="rounded-full bg-lilac/25 px-3 py-1">⏱️ {formatMinutes(totalMins)}</span>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/70">
           {showMoney && (
@@ -159,6 +306,35 @@ export function CosplayHeader(p: CosplayHeaderProps) {
         </div>
       </div>
 
+      <ImageLightbox
+        open={lightboxOpen && !!p.coverUrl}
+        images={p.coverUrl ? [{ url: p.coverUrl, alt: `${c.character_name} cover photo` }] : []}
+        index={0}
+        onIndexChange={() => {}}
+        onClose={() => setLightboxOpen(false)}
+        onFrameCurrent={() => { setLightboxOpen(false); setFramingExisting(true) }}
+      />
+
+      <ImageFrameModal
+        open={!!pendingCover}
+        src={pendingCoverUrl}
+        title="Frame new cover photo"
+        confirmLabel="Upload cover 📸"
+        saving={savingCover}
+        onSave={saveNewCover}
+        onClose={() => setPendingCover(null)}
+      />
+
+      <ImageFrameModal
+        open={framingExisting && !!p.coverUrl}
+        src={p.coverUrl}
+        title="Frame cover photo"
+        initialFrame={c.cover_frame}
+        saving={savingCover}
+        onSave={saveExistingFrame}
+        onClose={() => setFramingExisting(false)}
+      />
+
       <Modal
         open={!!dateModal} onClose={() => setDateModal(null)}
         title={dateModal?.kind === 'complete' ? 'When did you finish?' : 'When did you start?'}
@@ -167,7 +343,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
           <form onSubmit={(e) => { e.preventDefault(); void confirmDate() }} className="flex flex-col gap-4">
             <Input
               label={dateModal.kind === 'complete' ? 'Finish date' : 'Start date'} type="date" required
-              value={dateModal.value} max={todayLocal()} min={dateModal.kind === 'complete' ? c.started_at ?? undefined : undefined}
+              value={dateModal.value} max={todayLocal()}
               error={dateModal.error ?? undefined}
               onChange={(e) => setDateModal({ ...dateModal, value: e.target.value, error: null })}
             />
@@ -187,7 +363,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
       </Modal>
       <Modal open={confirming} onClose={() => !deleting && setConfirming(false)} title="Delete this cosplay?">
         <p className="mb-4">
-          <strong>{c.character_name}</strong> and all its items, reminders and time logs will be gone for good. Archive it instead if you just want it out of the way.
+          <strong>{c.character_name}</strong> and all its elements, reminders and time logs will be gone for good. Archive it instead if you just want it out of the way.
         </p>
         <div className="flex gap-3">
           <Button

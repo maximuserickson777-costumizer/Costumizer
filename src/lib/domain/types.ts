@@ -5,6 +5,8 @@ export type ItemCategory =
   | 'clothing' | 'armor' | 'props' | 'wig' | 'makeup'
   | 'accessories' | 'shoes' | 'materials' | 'other'
 
+export type DefaultView = 'cards' | 'bubbles' | 'list'
+
 export interface Profile {
   id: string
   display_name: string | null
@@ -12,8 +14,14 @@ export interface Profile {
   currency: string
   created_at: string | null
   onboarded: boolean
-  default_view: 'cards' | 'bubbles'
+  default_view: DefaultView
   celebrations: boolean
+}
+
+export interface ImageFrame {
+  x: number
+  y: number
+  zoom: number
 }
 
 export interface Cosplay {
@@ -23,6 +31,7 @@ export interface Cosplay {
   series: string | null
   variant: string | null
   cover_image_path: string | null
+  cover_frame?: ImageFrame | null
   notes: string | null
   status: CosplayStatus
   is_favourite: boolean
@@ -67,6 +76,39 @@ export interface ItemStep {
   created_at: string | null
 }
 
+export interface RefPhoto {
+  id: string
+  user_id: string
+  storage_path: string
+  position: number
+  frame?: ImageFrame | null
+  created_at: string | null
+}
+
+export interface CosplayPhoto extends RefPhoto {
+  cosplay_id: string
+}
+
+export interface ItemPhoto extends RefPhoto {
+  item_id: string
+}
+
+export type FixKind = 'new_item' | 'fix' | 'upgrade'
+
+export interface CosplayFix {
+  id: string
+  user_id: string
+  cosplay_id: string
+  kind: FixKind
+  item_id: string | null
+  title: string
+  notes: string | null
+  is_done: boolean
+  done_at: string | null
+  position: number
+  created_at: string | null
+}
+
 export interface Task {
   id: string
   user_id: string
@@ -83,6 +125,7 @@ export interface TimeLog {
   id: string
   user_id: string
   cosplay_id: string
+  item_id?: string | null
   minutes: number
   note: string | null
   logged_on: string
@@ -120,12 +163,30 @@ export interface UserStats {
   cosplays_completed: number
   linked_items: number
   con_ready_events: number
+  steps_done: number
+  reference_photos_count: number
+  fixes_done: number
+  total_cosplays: number
+  favourite_cosplays: number
+  events_planned: number
+  distinct_categories_done: number
+}
+
+export type CosplaySummaryItem = Pick<Item, 'price' | 'quantity' | 'status'> & {
+  item_steps?: Pick<ItemStep, 'is_done'>[]
+}
+
+export interface EventDeadlineLink {
+  event_id: string
+  start_date: string
+  planned_day: string | null
 }
 
 export type CosplaySummary = Cosplay & {
-  items: Pick<Item, 'price' | 'quantity' | 'status'>[]
+  items: CosplaySummaryItem[]
   time_logs: Pick<TimeLog, 'minutes'>[]
   event_ids: string[]
+  event_deadlines?: EventDeadlineLink[]
 }
 
 export const ITEM_STATUS_LABELS: Record<ItemMode, Record<ItemStatus, string>> = {
@@ -133,14 +194,14 @@ export const ITEM_STATUS_LABELS: Record<ItemMode, Record<ItemStatus, string>> = 
   make: { todo: 'To make', in_progress: 'Making', done: 'Made!' },
 }
 
-export const ITEM_CATEGORIES: { value: ItemCategory; label: string; emoji: string }[] = [
-  { value: 'clothing', label: 'Clothing', emoji: '👗' },
-  { value: 'armor', label: 'Armor', emoji: '🛡️' },
-  { value: 'props', label: 'Props', emoji: '🗡️' },
-  { value: 'wig', label: 'Wig', emoji: '💇' },
-  { value: 'makeup', label: 'Makeup', emoji: '💄' },
-  { value: 'accessories', label: 'Accessories', emoji: '💍' },
-  { value: 'shoes', label: 'Shoes', emoji: '👢' },
-  { value: 'materials', label: 'Materials', emoji: '🧵' },
-  { value: 'other', label: 'Other', emoji: '✨' },
+export const ITEM_CATEGORIES: { value: ItemCategory; label: string }[] = [
+  { value: 'clothing', label: 'Clothing' },
+  { value: 'armor', label: 'Armor' },
+  { value: 'props', label: 'Props' },
+  { value: 'wig', label: 'Wig' },
+  { value: 'makeup', label: 'Makeup' },
+  { value: 'accessories', label: 'Accessories' },
+  { value: 'shoes', label: 'Shoes' },
+  { value: 'materials', label: 'Materials' },
+  { value: 'other', label: 'Other' },
 ]

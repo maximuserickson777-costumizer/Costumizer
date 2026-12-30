@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  itemCost, spent, estimatedTotal, progressPercent, budgetRemaining,
+  itemCost, spent, estimatedTotal, progressPercent, stepsProgressPercent, budgetRemaining,
   minutesSpent, formatMinutes, todayLocal, daysUntil, formatMoney, nextItemStatus,
 } from './progress'
 
@@ -28,6 +28,28 @@ describe('progress helpers', () => {
     expect(progressPercent([], 'planning')).toBe(0)
     expect(progressPercent([t], 'completed')).toBe(100)
     expect(progressPercent([d, t, t], 'in_progress')).toBe(33)
+    // Steps contribute equally within each undone item
+    expect(progressPercent(
+      [{ id: '1', status: 'done' }, { id: '2', status: 'todo' }],
+      'in_progress',
+      { '2': [{ is_done: true }, { is_done: false }] },
+    )).toBe(75)
+    // Inline item_steps on summary items work the same way
+    expect(progressPercent(
+      [{ status: 'todo', item_steps: [{ is_done: true }, { is_done: false }, { is_done: true }, { is_done: false }] }, { status: 'todo' }],
+      'in_progress',
+    )).toBe(25)
+    // Done item counts as 1 even if its steps are incomplete
+    expect(progressPercent(
+      [{ id: '1', status: 'done' }],
+      'in_progress',
+      { '1': [{ is_done: false }, { is_done: false }] },
+    )).toBe(100)
+  })
+  it('stepsProgressPercent', () => {
+    expect(stepsProgressPercent([])).toBe(0)
+    expect(stepsProgressPercent([{ is_done: true }, { is_done: false }, { is_done: true }])).toBe(67)
+    expect(stepsProgressPercent([{ is_done: true }])).toBe(100)
   })
   it('budgetRemaining', () => {
     expect(budgetRemaining(null, 25)).toBeNull()

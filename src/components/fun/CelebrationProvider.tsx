@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useToast } from '@/components/ui/Toast'
 import { getUserStats } from '@/lib/data/stats'
-import { computeXp, newlyEarned } from '@/lib/domain/gamification'
+import { newlyEarned } from '@/lib/domain/gamification'
 import type { UserStats } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { celebrate, setCelebrationsEnabled } from './celebrate'
@@ -16,7 +16,7 @@ export function useCelebrate(): Celebrate {
   return useContext(CelebrationContext)
 }
 
-/** Must be mounted inside ToastProvider. Re-reads stats after a change and toasts level-ups and new badges. */
+/** Must be mounted inside ToastProvider. Re-reads stats after a change and toasts newly earned badges. */
 export function CelebrationProvider({ initialStats, celebrations = true, children }: { initialStats: UserStats; celebrations?: boolean; children: ReactNode }) {
   const { toast } = useToast()
   const router = useRouter()
@@ -27,15 +27,13 @@ export function CelebrationProvider({ initialStats, celebrations = true, childre
   const run = useCallback(async () => {
     try {
       const after = await getUserStats(createClient())
-      const { badges, levelUp } = newlyEarned(last.current, after)
-      const xpChanged = computeXp(after) !== computeXp(last.current)
+      const badges = newlyEarned(last.current, after)
       last.current = after
-      if (xpChanged) router.refresh() // keep the server-rendered header level chip in sync
-      if (levelUp) {
-        toast({ title: `Level up! ${levelUp.title}`, emoji: levelUp.emoji })
+      if (badges.length > 0) {
+        router.refresh()
         void celebrate('big')
+        for (const b of badges) toast({ title: `Badge unlocked: ${b.name}`, emoji: b.emoji })
       }
-      for (const b of badges) toast({ title: `Badge unlocked: ${b.name}`, emoji: b.emoji })
     } catch {
       /* celebrations are a bonus — never break the action that triggered them */
     }

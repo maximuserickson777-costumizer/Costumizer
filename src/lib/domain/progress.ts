@@ -21,11 +21,36 @@ export function estimatedTotal(items: CostItem[]): number {
   return cents(items.reduce((sum, i) => sum + itemCost(i), 0))
 }
 
-export function progressPercent(items: Pick<Item, 'status'>[], status: CosplayStatus): number {
+type ProgressItem = Pick<Item, 'status'> & {
+  id?: string
+  item_steps?: { is_done: boolean }[]
+}
+
+export function stepsProgressPercent(steps: { is_done: boolean }[]): number {
+  if (steps.length === 0) return 0
+  const done = steps.filter((s) => s.is_done).length
+  return Math.round((done / steps.length) * 100)
+}
+
+export function progressPercent(
+  items: ProgressItem[],
+  status: CosplayStatus,
+  stepsByItem?: Record<string, { is_done: boolean }[]>,
+): number {
   if (status === 'completed') return 100
   if (items.length === 0) return 0
-  const done = items.filter((i) => i.status === 'done').length
-  return Math.round((done / items.length) * 100)
+  let total = 0
+  for (const item of items) {
+    if (item.status === 'done') {
+      total += 1
+      continue
+    }
+    const steps = (item.id && stepsByItem ? stepsByItem[item.id] : undefined) ?? item.item_steps
+    if (steps && steps.length > 0) {
+      total += steps.filter((s) => s.is_done).length / steps.length
+    }
+  }
+  return Math.round((total / items.length) * 100)
 }
 
 export function budgetRemaining(budget: number | null, spentAmount: number): number | null {

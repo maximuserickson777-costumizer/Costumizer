@@ -1,32 +1,40 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { celebrate } from '@/components/fun/celebrate'
 import { useCelebrate } from '@/components/fun/CelebrationProvider'
-import { updateCosplay } from '@/lib/data/cosplays'
+import { deleteCosplay, updateCosplay } from '@/lib/data/cosplays'
 import {
-  completePatch, insertLog, itemXp, nextPosition, reopenPatch, startPatch, TASK_XP,
+  completePatch, insertLog, nextPosition, reopenPatch, startPatch,
 } from '@/lib/data/detail-helpers'
 import { assignCosplay, unassignCosplay } from '@/lib/data/events'
 import { isMissingSchemaError } from '@/lib/data/errors'
+import { createCosplayFix, deleteCosplayFix, updateCosplayFix } from '@/lib/data/fixes'
 import { createStep, deleteStep, updateStep } from '@/lib/data/item-steps'
 import { createItem, deleteItem, listItems, reorderItems, updateItem, type ItemPatch } from '@/lib/data/items'
+import {
+  addCosplayPhoto, addItemPhoto, deleteCosplayPhoto, deleteItemPhoto, MAX_REF_PHOTOS,
+  refPhotoUrl, reorderCosplayPhotos, reorderItemPhotos, updateCosplayPhotoFrame, updateItemPhotoFrame,
+} from '@/lib/data/photos'
 import { coverUrl, uploadCover } from '@/lib/data/storage'
 import { createTask, deleteTask, updateTask } from '@/lib/data/tasks'
 import { createTimeLog, deleteTimeLog } from '@/lib/data/time-logs'
-import { deleteCosplay } from '@/lib/data/cosplays'
 import type { OrderUpdate } from '@/lib/domain/item-order'
-import type { ConEvent, Cosplay, Item, ItemCategory, ItemStep, Task, TimeLog } from '@/lib/domain/types'
+import type {
+  ConEvent, Cosplay, CosplayFix, CosplayPhoto, EventDeadlineLink, FixKind, ImageFrame, Item, ItemCategory, ItemPhoto, ItemStep, Task, TimeLog,
+} from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { shouldPromptBudget } from '@/lib/domain/budget'
 import { AddItemForm, type ItemFormValues } from './AddItemForm'
 import { BudgetPrompt } from './BudgetPrompt'
 import { CosplayHeader } from './CosplayHeader'
-import { EventChips } from './EventChips'
-import { ItemList } from './ItemList'
+import { EventChips, type AssignedEventLink } from './EventChips'
+import { FixesUpgrades } from './FixesUpgrades'
+import { ItemList, type ItemGroupBy } from './ItemList'
+import { ReferencePhotos } from './ReferencePhotos'
 import { TaskChecklist } from './TaskChecklist'
 import { TimeTracker } from './TimeTracker'
 
@@ -34,15 +42,18 @@ export type CosplayDetailProps = {
   initialCosplay: Cosplay
   initialItems: Item[]
   initialSteps: ItemStep[]
+  initialCosplayPhotos: CosplayPhoto[]
+  initialItemPhotos: ItemPhoto[]
+  initialFixes: CosplayFix[]
   initialTasks: Task[]
   initialLogs: TimeLog[]
   events: ConEvent[]
-  assignedEventIds: string[]
+  assignedEventLinks: AssignedEventLink[]
   currency: string
   initialCoverUrl: string | null
 }
 
-const MIGRATION_HINT = 'Run migration 0005 in the Supabase SQL editor to enable steps and category order'
+const MIGRATION_HINT = 'Run the latest migrations (0005–0008) in the Supabase SQL editor to enable this feature'
 
 export function CosplayDetail(props: CosplayDetailProps) {
   const router = useRouter()
@@ -53,19 +64,56 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [cover, setCover] = useState(props.initialCoverUrl)
   const [items, setItems] = useState(props.initialItems)
   const [steps, setSteps] = useState(props.initialSteps)
+  const [cosplayPhotos, setCosplayPhotos] = useState(props.initialCosplayPhotos)
+  const [itemPhotos, setItemPhotos] = useState(props.initialItemPhotos)
+  const [fixes, setFixes] = useState(props.initialFixes)
   const [tasks, setTasks] = useState(props.initialTasks)
   const [logs, setLogs] = useState(props.initialLogs)
-  const [assigned, setAssigned] = useState(props.assignedEventIds)
+  const [assigned, setAssigned] = useState<AssignedEventLink[]>(props.assignedEventLinks)
   const [busy, setBusy] = useState(false)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
+  const [itemGroupBy, setItemGroupBy] = useState<ItemGroupBy>('category')
   const [budgetOpen, setBudgetOpen] = useState(false)
   const [budgetDismissed, setBudgetDismissed] = useState(false)
   const { currency } = props
+
+  const getPhotoUrl = useCallback((photo: { storage_path: string }) => refPhotoUrl(sb, photo.storage_path), [sb])
+
   const stepsByItem = useMemo(() => {
     const map: Record<string, ItemStep[]> = {}
     for (const st of [...steps].sort((a, b) => a.position - b.position)) (map[st.item_id] ??= []).push(st)
     return map
   }, [steps])
+
+  const photosByItem = useMemo(() => {
+    const map: Record<string, ItemPhoto[]> = {}
+    for (const ph of [...itemPhotos].sort((a, b) => a.position - b.position)) (map[ph.item_id] ??= []).push(ph)
+    return map
+  }, [itemPhotos])
+
+  const sortedCosplayPhotos = useMemo(
+    () => [...cosplayPhotos].sort((a, b) => a.position - b.position),
+    [cosplayPhotos],
+  )
+
+  const minutesByItem = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const l of logs) {
+      if (l.item_id) map[l.item_id] = (map[l.item_id] ?? 0) + l.minutes
+    }
+    return map
+  }, [logs])
+
+  const eventDeadlines = useMemo<EventDeadlineLink[]>(() => {
+    const evById = new Map(props.events.map((e) => [e.id, e]))
+    const out: EventDeadlineLink[] = []
+    for (const l of assigned) {
+      const ev = evById.get(l.event_id)
+      if (ev) out.push({ event_id: l.event_id, start_date: ev.start_date, planned_day: l.planned_day })
+    }
+    return out
+  }, [assigned, props.events])
+
   const fail = (what: string, err?: unknown) => toast(isMissingSchemaError(err)
     ? { title: MIGRATION_HINT, emoji: '🛠️' }
     : { title: `Couldn't ${what} — try again`, emoji: '😿' })
@@ -87,10 +135,16 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try { setCosplay(await updateCosplay(sb, cosplay.id, patch)) } catch { setCosplay(before); fail(what) }
   }
 
-  async function changeCover(file: File) {
+  async function changeCover(file: File, frame: ImageFrame) {
     try {
       const path = await uploadCover(sb, cosplay.user_id, cosplay.id, file)
-      const saved = await updateCosplay(sb, cosplay.id, { cover_image_path: path })
+      let saved: Cosplay
+      try {
+        saved = await updateCosplay(sb, cosplay.id, { cover_image_path: path, cover_frame: frame })
+      } catch (err) {
+        if (!isMissingSchemaError(err)) throw err
+        saved = await updateCosplay(sb, cosplay.id, { cover_image_path: path })
+      }
       setCosplay(saved)
       setCover(coverUrl(sb, saved.cover_image_path))
       toast({ title: 'New cover looks great!', emoji: '📸' })
@@ -99,11 +153,94 @@ export function CosplayDetail(props: CosplayDetailProps) {
     }
   }
 
+  async function saveCoverFrame(frame: ImageFrame) {
+    const before = cosplay
+    setCosplay({ ...cosplay, cover_frame: frame })
+    try {
+      setCosplay(await updateCosplay(sb, cosplay.id, { cover_frame: frame }))
+      toast({ title: 'Cover framing saved!', emoji: '🖼️' })
+    } catch (err) {
+      setCosplay(before)
+      fail('save that framing', err)
+    }
+  }
+
   async function removeCosplay() {
     try {
       await deleteCosplay(sb, cosplay.id)
       router.push('/cosplays')
     } catch { fail('delete that') }
+  }
+
+  // ----- cosplay reference photos -----
+  async function addCosplayPhotos(files: File[]) {
+    const slots = Math.max(0, MAX_REF_PHOTOS - cosplayPhotos.length)
+    if (slots === 0) {
+      toast({ title: `You can add up to ${MAX_REF_PHOTOS} reference photos`, emoji: '📸' })
+      return
+    }
+    const toUpload = files.slice(0, slots)
+    if (files.length > slots) {
+      toast({ title: `Only uploading ${slots} photo${slots === 1 ? '' : 's'} (max ${MAX_REF_PHOTOS})`, emoji: '📸' })
+    }
+    let pos = nextPosition(cosplayPhotos)
+    let count = cosplayPhotos.length
+    let added = 0
+    for (const file of toUpload) {
+      try {
+        const created = await addCosplayPhoto(sb, cosplay.id, file, pos, count)
+        setCosplayPhotos((prev) => [...prev, created])
+        pos += 1
+        count += 1
+        added += 1
+      } catch (err) {
+        if (isMissingSchemaError(err)) {
+          toast({ title: MIGRATION_HINT, emoji: '🛠️' })
+          break
+        }
+        toast({ title: err instanceof Error && err.message.length < 100 ? err.message : "Couldn't upload that photo", emoji: '🙈' })
+      }
+    }
+    if (added > 0) {
+      toast({ title: added === 1 ? 'Reference photo added!' : `${added} reference photos added!`, emoji: '📸' })
+      void afterChange()
+    }
+  }
+
+  async function removeCosplayPhoto(photo: CosplayPhoto) {
+    const before = cosplayPhotos
+    setCosplayPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+    try {
+      await deleteCosplayPhoto(sb, photo)
+      void afterChange()
+    } catch (err) {
+      setCosplayPhotos(before)
+      fail('delete that photo', err)
+    }
+  }
+
+  async function reorderCosplayPhotosHandler(next: CosplayPhoto[], updates: { id: string; position: number }[]) {
+    const before = cosplayPhotos
+    setCosplayPhotos(next)
+    try {
+      await reorderCosplayPhotos(sb, updates)
+    } catch (err) {
+      setCosplayPhotos(before)
+      fail('save the photo order', err)
+    }
+  }
+
+  async function saveCosplayPhotoFrame(photo: CosplayPhoto, frame: ImageFrame) {
+    const before = cosplayPhotos
+    setCosplayPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, frame } : p)))
+    try {
+      const saved = await updateCosplayPhotoFrame(sb, photo.id, frame)
+      setCosplayPhotos((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
+      toast({ title: 'Photo framing saved!', emoji: '🖼️' })
+    } catch (err) {
+      setCosplayPhotos(before)
+      fail('save that framing', err)
+    }
   }
 
   // ----- items -----
@@ -136,15 +273,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
       setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
       if (patch.status === 'done' && item.status !== 'done') {
         void celebrate('small')
-        toast({ title: `${item.name} done! +${itemXp(item.mode)} XP`, emoji: '⭐' })
+        toast({ title: `${item.name} done!`, emoji: '⭐' })
         void afterChange()
       } else if (patch.status !== undefined || patch.mode !== undefined) {
-        // leaving "done", or switching mode on a done item, changes XP
         if (item.status === 'done') void afterChange()
       }
     } catch {
       setItems((prev) => prev.map((i) => (i.id === item.id ? item : i)))
-      fail('update that item')
+      fail('update that element')
     }
   }
 
@@ -153,16 +289,18 @@ export function CosplayDetail(props: CosplayDetailProps) {
     setItems((prev) => prev.filter((i) => i.id !== item.id))
     try {
       await deleteItem(sb, item.id)
-      setSteps((prev) => prev.filter((st) => st.item_id !== item.id)) // steps cascade in the DB
+      setSteps((prev) => prev.filter((st) => st.item_id !== item.id))
+      setItemPhotos((prev) => prev.filter((ph) => ph.item_id !== item.id))
+      setFixes((prev) => prev.map((f) => (f.item_id === item.id ? { ...f, item_id: null } : f)))
+      setLogs((prev) => prev.map((l) => (l.item_id === item.id ? { ...l, item_id: null } : l)))
       void afterChange()
-    } catch { setItems(before); fail('delete that item') }
+    } catch { setItems(before); fail('delete that element') }
   }
 
   async function reorder(next: Item[], updates: OrderUpdate[]) {
     const before = items
     setItems(next)
     try { await reorderItems(sb, updates) } catch {
-      // Some rows may have saved: show what the server actually has, falling back to the old order.
       try { setItems(await listItems(sb, cosplay.id)) } catch { setItems(before) }
       toast({ title: "Couldn't save the new order — put it back for you", emoji: '🧶' })
     }
@@ -193,6 +331,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try {
       const saved = await updateStep(sb, step.id, { is_done: next })
       setSteps((prev) => prev.map((st) => (st.id === saved.id ? saved : st)))
+      void afterChange()
     } catch (err) {
       setSteps((prev) => prev.map((st) => (st.id === step.id ? step : st)))
       fail('update that step', err)
@@ -201,9 +340,125 @@ export function CosplayDetail(props: CosplayDetailProps) {
 
   async function removeStep(step: ItemStep) {
     setSteps((prev) => prev.filter((st) => st.id !== step.id))
-    try { await deleteStep(sb, step.id) } catch (err) {
+    try {
+      await deleteStep(sb, step.id)
+      if (step.is_done) void afterChange()
+    } catch (err) {
       setSteps((prev) => [...prev, step])
       fail('delete that step', err)
+    }
+  }
+
+  // ----- item reference photos -----
+  async function addItemPhotos(item: Item, files: File[]) {
+    const existing = photosByItem[item.id] ?? []
+    const slots = Math.max(0, MAX_REF_PHOTOS - existing.length)
+    if (slots === 0) {
+      toast({ title: `You can add up to ${MAX_REF_PHOTOS} reference photos per element`, emoji: '📸' })
+      return
+    }
+    const toUpload = files.slice(0, slots)
+    if (files.length > slots) {
+      toast({ title: `Only uploading ${slots} photo${slots === 1 ? '' : 's'} (max ${MAX_REF_PHOTOS})`, emoji: '📸' })
+    }
+    let pos = nextPosition(existing)
+    let count = existing.length
+    let added = 0
+    for (const file of toUpload) {
+      try {
+        const created = await addItemPhoto(sb, item.id, file, pos, count)
+        setItemPhotos((prev) => [...prev, created])
+        pos += 1
+        count += 1
+        added += 1
+      } catch (err) {
+        if (isMissingSchemaError(err)) {
+          toast({ title: MIGRATION_HINT, emoji: '🛠️' })
+          break
+        }
+        toast({ title: err instanceof Error && err.message.length < 100 ? err.message : "Couldn't upload that photo", emoji: '🙈' })
+      }
+    }
+    if (added > 0) {
+      toast({ title: added === 1 ? 'Reference photo added!' : `${added} reference photos added!`, emoji: '📸' })
+      void afterChange()
+    }
+  }
+
+  async function removeItemPhoto(photo: ItemPhoto) {
+    const before = itemPhotos
+    setItemPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+    try {
+      await deleteItemPhoto(sb, photo)
+      void afterChange()
+    } catch (err) {
+      setItemPhotos(before)
+      fail('delete that photo', err)
+    }
+  }
+
+  async function reorderItemPhotosHandler(item: Item, nextForItem: ItemPhoto[], updates: { id: string; position: number }[]) {
+    const before = itemPhotos
+    setItemPhotos((prev) => [...prev.filter((p) => p.item_id !== item.id), ...nextForItem])
+    try {
+      await reorderItemPhotos(sb, updates)
+    } catch (err) {
+      setItemPhotos(before)
+      fail('save the photo order', err)
+    }
+  }
+
+  async function saveItemPhotoFrame(photo: ItemPhoto, frame: ImageFrame) {
+    const before = itemPhotos
+    setItemPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, frame } : p)))
+    try {
+      const saved = await updateItemPhotoFrame(sb, photo.id, frame)
+      setItemPhotos((prev) => prev.map((p) => (p.id === saved.id ? saved : p)))
+      toast({ title: 'Photo framing saved!', emoji: '🖼️' })
+    } catch (err) {
+      setItemPhotos(before)
+      fail('save that framing', err)
+    }
+  }
+
+  // ----- post-completion fixes & upgrades -----
+  async function addFix(input: { kind: FixKind; item_id: string | null; title: string; notes: string | null }) {
+    try {
+      const created = await createCosplayFix(sb, {
+        cosplay_id: cosplay.id,
+        ...input,
+        position: nextPosition(fixes),
+      })
+      setFixes((prev) => [...prev, created])
+    } catch (err) { fail('add that entry', err); throw new Error('fix') }
+  }
+
+  async function toggleFix(fix: CosplayFix) {
+    const next = !fix.is_done
+    setFixes((prev) => prev.map((f) => (f.id === fix.id ? { ...f, is_done: next } : f)))
+    try {
+      const saved = await updateCosplayFix(sb, fix.id, { is_done: next })
+      setFixes((prev) => prev.map((f) => (f.id === saved.id ? saved : f)))
+      if (next) {
+        void celebrate('small')
+        toast({ title: 'Checked off!', emoji: '🔧' })
+      }
+      void afterChange()
+    } catch (err) {
+      setFixes((prev) => prev.map((f) => (f.id === fix.id ? fix : f)))
+      fail('update that entry', err)
+    }
+  }
+
+  async function removeFix(fix: CosplayFix) {
+    const before = fixes
+    setFixes((prev) => prev.filter((f) => f.id !== fix.id))
+    try {
+      await deleteCosplayFix(sb, fix.id)
+      if (fix.is_done) void afterChange()
+    } catch (err) {
+      setFixes(before)
+      fail('delete that entry', err)
     }
   }
 
@@ -230,7 +485,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
       const saved = await updateTask(sb, task.id, { is_done: next })
       setTasks((prev) => prev.map((t) => (t.id === saved.id ? saved : t)))
       if (next) void celebrate('small')
-      if (next) toast({ title: `Reminder checked off! +${TASK_XP} XP`, emoji: '✅' })
+      if (next) toast({ title: 'Reminder checked off!', emoji: '✅' })
       void afterChange()
     } catch {
       setTasks((prev) => prev.map((t) => (t.id === task.id ? task : t)))
@@ -245,7 +500,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
   }
 
   // ----- time -----
-  async function addLog(input: { minutes: number; note: string | null; logged_on: string }) {
+  async function addLog(input: { minutes: number; note: string | null; logged_on: string; item_id: string | null }) {
     const created = await createTimeLog(sb, { cosplay_id: cosplay.id, ...input })
     setLogs((prev) => insertLog(prev, created))
     toast({ title: `Logged ${input.minutes} min — nice work!`, emoji: '⏱️' })
@@ -259,24 +514,29 @@ export function CosplayDetail(props: CosplayDetailProps) {
   }
 
   // ----- events -----
-  async function assign(eventId: string) {
+  async function assign(eventId: string, plannedDay: string | null = null) {
     try {
-      await assignCosplay(sb, eventId, cosplay.id)
-      setAssigned((prev) => (prev.includes(eventId) ? prev : [...prev, eventId]))
-    } catch { fail('add that event') }
+      await assignCosplay(sb, eventId, cosplay.id, plannedDay)
+      setAssigned((prev) => {
+        const exists = prev.some((l) => l.event_id === eventId)
+        return exists
+          ? prev.map((l) => (l.event_id === eventId ? { event_id: eventId, planned_day: plannedDay } : l))
+          : [...prev, { event_id: eventId, planned_day: plannedDay }]
+      })
+    } catch { fail('update that event') }
   }
 
   async function unassign(eventId: string) {
     try {
       await unassignCosplay(sb, eventId, cosplay.id)
-      setAssigned((prev) => prev.filter((id) => id !== eventId))
+      setAssigned((prev) => prev.filter((l) => l.event_id !== eventId))
     } catch { fail('remove that event') }
   }
 
   return (
     <div className="flex flex-col gap-6">
       <CosplayHeader
-        cosplay={cosplay} coverUrl={cover} items={items} logs={logs} currency={currency} busy={busy}
+        cosplay={cosplay} coverUrl={cover} items={items} stepsByItem={stepsByItem} logs={logs} eventDeadlines={eventDeadlines} currency={currency} busy={busy}
         onStart={(date) => lifecycle(startPatch(date), 'small', 'Let the crafting begin!')}
         onComplete={(date) => lifecycle(completePatch(cosplay, date), 'big', `${cosplay.character_name} is complete!`)}
         onReopen={() => lifecycle(reopenPatch(), null, 'Back to work!')}
@@ -286,34 +546,80 @@ export function CosplayDetail(props: CosplayDetailProps) {
         onSaved={setCosplay}
         onDelete={removeCosplay}
         onCoverFile={changeCover}
+        onCoverFrame={saveCoverFrame}
+      />
+
+      <ReferencePhotos
+        variant="section"
+        ownerLabel={cosplay.character_name}
+        photos={sortedCosplayPhotos}
+        getUrl={getPhotoUrl}
+        onAdd={addCosplayPhotos}
+        onDelete={removeCosplayPhoto}
+        onReorder={reorderCosplayPhotosHandler}
+        onUpdateFrame={saveCosplayPhotoFrame}
       />
 
       <section aria-labelledby="items-heading" className="sticker !transform-none p-5">
-        <h2 id="items-heading" className="font-display mb-1 text-2xl">Items 🧵</h2>
-        <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Tick an item off to fill up your progress bar — drag the ⠿ handles to reorder.</p>
-        <ItemList
-          items={items} categoryOrder={cosplay.category_order} currency={currency}
-          onPatch={patchItem} onEdit={setEditingItem} onDelete={removeItem}
-          stepsByItem={stepsByItem} onAddStep={addStep} onToggleStep={toggleStep} onDeleteStep={removeStep}
-          onReorderItems={reorder} onReorderCategories={reorderCategories}
-        />
-        <details className="mt-5 rounded-2xl bg-lilac/15 p-4" open={items.length === 0}>
-          <summary className="font-display cursor-pointer text-lg font-semibold">Add an item ➕</summary>
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+          <h2 id="items-heading" className="font-display text-2xl">Elements 🧵</h2>
+          <div className="inline-flex overflow-hidden rounded-full border-2 border-ink/15 bg-white" role="group" aria-label="Group elements by">
+            {([
+              { key: 'category', label: 'Categories' },
+              { key: 'mode', label: 'Buy / Make' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                aria-pressed={itemGroupBy === opt.key}
+                onClick={() => setItemGroupBy(opt.key)}
+                className={`px-3 py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ${
+                  itemGroupBy === opt.key ? 'bg-lilac/50' : 'hover:bg-lilac/20'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Click an element’s name or photo to edit — drag the ⠿ handles to reorder within a category.</p>
+        <details className="mb-5 rounded-2xl bg-lilac/15 p-4" open={items.length === 0}>
+          <summary className="font-display cursor-pointer text-lg font-semibold">Add an element ➕</summary>
           <div className="mt-3"><AddItemForm currency={currency} onSubmit={addItem} /></div>
         </details>
+        <ItemList
+          items={items} groupBy={itemGroupBy} categoryOrder={cosplay.category_order} currency={currency}
+          minutesByItem={minutesByItem}
+          onPatch={patchItem} onEdit={setEditingItem} onDelete={removeItem}
+          stepsByItem={stepsByItem} onAddStep={addStep} onToggleStep={toggleStep} onDeleteStep={removeStep}
+          photosByItem={photosByItem} getPhotoUrl={getPhotoUrl}
+          onAddPhotos={addItemPhotos} onDeletePhoto={removeItemPhoto} onReorderPhotos={reorderItemPhotosHandler}
+          onUpdatePhotoFrame={saveItemPhotoFrame}
+          onReorderItems={reorder} onReorderCategories={reorderCategories}
+        />
       </section>
+
+      {(cosplay.status === 'completed' || fixes.length > 0) && (
+        <FixesUpgrades
+          fixes={fixes}
+          items={items}
+          onAdd={addFix}
+          onToggle={toggleFix}
+          onDelete={removeFix}
+        />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <TaskChecklist tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={removeTask} />
         <div className="flex flex-col gap-6">
-          <TimeTracker cosplayId={cosplay.id} logs={logs} onAdd={addLog} onDelete={removeLog} />
-          <EventChips allEvents={props.events} assignedIds={assigned} onAssign={assign} onUnassign={unassign} />
+          <TimeTracker cosplayId={cosplay.id} items={items} logs={logs} onAdd={addLog} onDelete={removeLog} />
+          <EventChips allEvents={props.events} assignedLinks={assigned} onAssign={assign} onUnassign={unassign} />
         </div>
       </div>
 
       <BudgetPrompt open={budgetOpen} character={cosplay.character_name} currency={currency} onSave={saveBudget} onDismiss={dismissBudget} />
 
-      <Modal open={!!editingItem} onClose={() => setEditingItem(null)} title="Edit item">
+      <Modal open={!!editingItem} onClose={() => setEditingItem(null)} title="Edit element">
         {editingItem && <AddItemForm key={editingItem.id} currency={currency} initial={editingItem} onSubmit={saveItemEdit} onCancel={() => setEditingItem(null)} />}
       </Modal>
     </div>

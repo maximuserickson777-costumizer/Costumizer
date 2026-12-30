@@ -1,3 +1,4 @@
+import { effectiveDeadline } from './dates'
 import { budgetRemaining, minutesSpent, progressPercent, spent } from './progress'
 import type { CosplaySummary } from './types'
 
@@ -75,7 +76,7 @@ function valueFor(c: CosplaySummary, key: SortKey): Value {
     case 'time': return minutesSpent(c.time_logs)
     case 'spent': return spent(c.items)
     case 'remaining': return budgetRemaining(c.budget, spent(c.items))
-    case 'deadline': return c.deadline
+    case 'deadline': return effectiveDeadline(c.deadline, c.event_deadlines)
     case 'started': return c.started_at
     case 'name': return lc(c.character_name)
   }
@@ -118,51 +119,54 @@ export function seriesOptions(list: CosplaySummary[]): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// Multi-select chips + multi-key sort (Round 3). Old Tab/ListFilters API above
-// stays until the list UI migrates.
+// Single-select top filter tabs (All, Favourites, Completed, In progress, Ideas, Archived)
+// + single sort dropdown.
 // ---------------------------------------------------------------------------
 
-export type StatusChip = 'ideas' | 'in_progress' | 'completed' | 'archived'
-export const STATUS_CHIPS: { key: StatusChip; label: string }[] = [
-  { key: 'ideas', label: 'Ideas' },
-  { key: 'in_progress', label: 'In progress' },
+export type FilterTab = 'all' | 'favourites' | 'completed' | 'in_progress' | 'ideas' | 'archived'
+export const FILTER_TABS: { key: FilterTab; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'favourites', label: 'Favourites' },
   { key: 'completed', label: 'Completed' },
+  { key: 'in_progress', label: 'In progress' },
+  { key: 'ideas', label: 'Ideas' },
   { key: 'archived', label: 'Archived' },
 ]
 
 export interface SortSpec { key: SortKey; dir: SortDir }
-export const DEFAULT_SORTS: SortSpec[] = [{ key: 'progress', dir: 'desc' }]
+export const DEFAULT_SORT: SortSpec = { key: 'progress', dir: 'desc' }
+export const DEFAULT_SORTS: SortSpec[] = [DEFAULT_SORT]
 
-/** Empty `statuses` = no status restriction (archived hidden unless 'archived' is selected). */
+/** Single-select top filter tab ("all" shows everything except archived). */
 export interface ChipFilters {
-  statuses: StatusChip[]
-  favouritesOnly: boolean
+  tab: FilterTab
   search: string
   series: string | null
-  eventId: string | null
-  overBudgetOnly: boolean
 }
 
 export const DEFAULT_CHIP_FILTERS: ChipFilters = {
-  statuses: [], favouritesOnly: false, search: '', series: null, eventId: null, overBudgetOnly: false,
+  tab: 'all', search: '', series: null,
 }
 
-function chipOf(c: CosplaySummary): StatusChip {
-  if (c.is_archived) return 'archived'
-  return c.status === 'planning' ? 'ideas' : c.status
+function matchesFilterTab(c: CosplaySummary, tab: FilterTab): boolean {
+  if (tab === 'archived') return c.is_archived
+  if (c.is_archived) return false
+  switch (tab) {
+    case 'all': return true
+    case 'favourites': return c.is_favourite
+    case 'ideas': return c.status === 'planning'
+    case 'in_progress': return c.status === 'in_progress'
+    case 'completed': return c.status === 'completed'
+  }
 }
 
 export function filterCosplaysChips(list: CosplaySummary[], f: ChipFilters): CosplaySummary[] {
   const q = f.search.trim().toLowerCase()
   const series = f.series?.toLowerCase() ?? null
   return list.filter((c) => {
-    const chip = chipOf(c)
-    if (f.statuses.length === 0 ? chip === 'archived' : !f.statuses.includes(chip)) return false
-    if (f.favouritesOnly && !c.is_favourite) return false
+    if (!matchesFilterTab(c, f.tab)) return false
     if (q && !lc(c.character_name).includes(q) && !lc(c.series).includes(q)) return false
     if (series !== null && lc(c.series) !== series) return false
-    if (f.eventId && !c.event_ids.includes(f.eventId)) return false
-    if (f.overBudgetOnly && !isOverBudget(c)) return false
     return true
   })
 }
@@ -179,7 +183,7 @@ function compareValues(va: Value, vb: Value, sign: number): number {
 }
 
 export function sortCosplaysMulti(list: CosplaySummary[], sorts: SortSpec[]): CosplaySummary[] {
-  const hasDeadline = list.some((c) => c.deadline)
+  const hasDeadline = list.some((c) => effectiveDeadline(c.deadline, c.event_deadlines))
   const active = (sorts.length ? sorts : DEFAULT_SORTS)
     .filter((s) => s.key !== 'deadline' || hasDeadline)
   const base = active.length ? active : DEFAULT_SORTS
@@ -193,45 +197,58 @@ export function sortCosplaysMulti(list: CosplaySummary[], sorts: SortSpec[]): Co
   })
 }
 
-export function chipCounts(list: CosplaySummary[]): Record<StatusChip | 'favourites', number> {
-  const out = { ideas: 0, in_progress: 0, completed: 0, archived: 0, favourites: 0 }
+export function chipCounts(list: CosplaySummary[]): Record<FilterTab, number> {
+  const out: Record<FilterTab, number> = { all: 0, favourites: 0, completed: 0, in_progress: 0, ideas: 0, archived: 0 }
   for (const c of list) {
-    out[chipOf(c)]++
-    // Excludes archived so the count matches the default (non-archived) view.
-    if (c.is_favourite && !c.is_archived) out.favourites++
+    if (c.is_archived) {
+      out.archived++
+      continue
+    }
+    out.all++
+    if (c.is_favourite) out.favourites++
+    if (c.status === 'planning') out.ideas++
+    else out[c.status]++
   }
   return out
 }
 
 const SORT_KEYS = new Set<string>(SORT_OPTIONS.map((o) => o.key))
-const CHIP_KEYS = new Set<string>(STATUS_CHIPS.map((c) => c.key))
+const FILTER_TAB_KEYS = new Set<string>(FILTER_TABS.map((t) => t.key))
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null)
 
+function parseSortSpec(v: unknown): SortSpec | null {
+  if (!isObj(v) || typeof v.key !== 'string' || !SORT_KEYS.has(v.key)) return null
+  const key = v.key as SortKey
+  return { key, dir: v.dir === 'asc' || v.dir === 'desc' ? v.dir : defaultDirection(key) }
+}
+
 /** Validates untrusted (e.g. localStorage JSON) state; anything invalid falls back to defaults. */
-export function parseListState(raw: unknown): { filters: ChipFilters; sorts: SortSpec[] } {
+export function parseListState(raw: unknown): { filters: ChipFilters; sort: SortSpec } {
   const r = isObj(raw) ? raw : {}
   const f = isObj(r.filters) ? r.filters : r
-  const statuses = Array.isArray(f.statuses)
-    ? [...new Set(f.statuses.filter((s): s is StatusChip => typeof s === 'string' && CHIP_KEYS.has(s)))]
-    : []
-  const sorts: SortSpec[] = []
-  if (Array.isArray(r.sorts)) {
+  let tab: FilterTab = 'all'
+  if (typeof f.tab === 'string' && FILTER_TAB_KEYS.has(f.tab)) {
+    tab = f.tab as FilterTab
+  } else if (f.favouritesOnly === true) {
+    tab = 'favourites'
+  } else if (Array.isArray(f.statuses)) {
+    const first = f.statuses.find((s): s is FilterTab => typeof s === 'string' && FILTER_TAB_KEYS.has(s))
+    if (first) tab = first
+  }
+  let sort: SortSpec | null = parseSortSpec(r.sort)
+  if (!sort && Array.isArray(r.sorts)) {
     for (const s of r.sorts) {
-      if (!isObj(s) || typeof s.key !== 'string' || !SORT_KEYS.has(s.key)) continue
-      if (sorts.some((x) => x.key === s.key)) continue
-      sorts.push({ key: s.key as SortKey, dir: s.dir === 'asc' || s.dir === 'desc' ? s.dir : defaultDirection(s.key as SortKey) })
+      sort = parseSortSpec(s)
+      if (sort) break
     }
   }
   return {
     filters: {
-      statuses,
-      favouritesOnly: f.favouritesOnly === true,
+      tab,
       search: typeof f.search === 'string' ? f.search : '',
       series: str(f.series),
-      eventId: str(f.eventId),
-      overBudgetOnly: f.overBudgetOnly === true,
     },
-    sorts: sorts.length ? sorts : DEFAULT_SORTS.map((s) => ({ ...s })),
+    sort: sort ?? { ...DEFAULT_SORT },
   }
 }

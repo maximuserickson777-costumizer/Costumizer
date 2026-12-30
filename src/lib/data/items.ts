@@ -43,8 +43,13 @@ export async function updateItem(sb: SupabaseClient, id: string, patch: ItemPatc
 }
 
 export async function deleteItem(sb: SupabaseClient, id: string): Promise<void> {
+  const { data: photos } = await sb.from('item_photos').select('storage_path').eq('item_id', id).then((r) => r, () => ({ data: null }))
   const { error } = await sb.from('items').delete().eq('id', id)
   if (error) throw error
+  const paths = ((photos as { storage_path: string }[] | null) ?? []).map((p) => p.storage_path)
+  if (paths.length) {
+    await sb.storage.from('reference-photos').remove(paths).catch(() => undefined)
+  }
 }
 
 /** Persist drag-and-drop order. One update per row (small lists); throws on the first error. */

@@ -24,21 +24,8 @@ describe('itemsIn', () => {
 })
 
 describe('dragOverMove', () => {
-  it('does nothing within the same category', () => {
-    expect(dragOverMove(items, 'a', 'b')).toBe(items)
-  })
-  it('moves before the hovered item in another category', () => {
-    const next = dragOverMove(items, 'a', 'e')
-    expect(ids(itemsIn(next, 'wig'))).toEqual(['d', 'a', 'e'])
-    expect(ids(itemsIn(next, 'clothing'))).toEqual(['b', 'c'])
-  })
-  it('appends when hovering a category group', () => {
-    const next = dragOverMove(items, 'a', 'cat:wig')
-    expect(ids(itemsIn(next, 'wig'))).toEqual(['d', 'e', 'a'])
-  })
-  it('can drop into a category that has no items yet', () => {
-    const next = dragOverMove(items, 'a', 'cat:props')
-    expect(ids(itemsIn(next, 'props'))).toEqual(['a'])
+  it('never moves items across categories', () => {
+    expect(dragOverMove(items)).toBe(items)
   })
 })
 
@@ -52,12 +39,13 @@ describe('finalDrop', () => {
       { id: 'a', category: 'clothing', position: 2 },
     ])
   })
-  it('persists a cross-category move made during drag-over', () => {
-    const during = dragOverMove(items, 'a', 'e')
-    const { items: next, updates } = finalDrop(items, during, 'a', 'a')
-    expect(ids(itemsIn(next, 'wig'))).toEqual(['d', 'a', 'e'])
-    expect(updates).toContainEqual({ id: 'a', category: 'wig', position: 1 })
-    expect(updates).toContainEqual({ id: 'e', category: 'wig', position: 2 })
+  it('blocks dropping an item into a different category', () => {
+    const res1 = finalDrop(items, items, 'a', 'e')
+    expect(res1.updates).toEqual([])
+    expect(res1.items).toBe(items)
+    const res2 = finalDrop(items, items, 'a', 'cat:wig')
+    expect(res2.updates).toEqual([])
+    expect(res2.items).toBe(items)
   })
   it('no-op drop gives no updates', () => {
     expect(finalDrop(items, items, 'b', 'b').updates).toEqual([])
