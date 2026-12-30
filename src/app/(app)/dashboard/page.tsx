@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { EventCard } from '@/components/events/EventCard'
 import { CosplayBubble } from '@/components/cosplay/CosplayBubble'
+import { ProfileMeasurementsCard } from '@/components/dashboard/ProfileMeasurementsCard'
 import { BadgeShelf } from '@/components/fun/BadgeShelf'
 import { getRecentActivity } from '@/lib/data/activity'
 import { ACTIVITY_EMOJI } from '@/lib/data/activity-helpers'
@@ -76,6 +77,13 @@ export default async function DashboardPage() {
           🙈 We couldn’t load your data. The database might not be set up yet — check that the migrations have been run, then refresh.
         </div>
       )}
+
+      <ProfileMeasurementsCard
+        profile={profile}
+        stats={stats}
+        cosplayCount={cosplays.length}
+        eventCount={eventsR.v.length}
+      />
 
       <section aria-label="Stats" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {tiles.map((t) => (

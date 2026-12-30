@@ -94,12 +94,19 @@ export interface WardrobeItem extends Item {
   source_cosplay_name: string
   source_cosplay_series: string | null
   source_photo_path?: string | null
+  source_photo_frame?: ImageFrame | null
+  cosplay_cover_path?: string | null
+  cosplay_cover_frame?: ImageFrame | null
 }
 
 export interface ShoppingItem extends Item {
   cosplay_name: string
   cosplay_series: string | null
   cosplay_color: string | null
+  source_photo_path?: string | null
+  source_photo_frame?: ImageFrame | null
+  cosplay_cover_path?: string | null
+  cosplay_cover_frame?: ImageFrame | null
 }
 
 export interface ItemStep {

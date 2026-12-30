@@ -1,9 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { createEvent, updateEvent, type EventInput } from '@/lib/data/events'
+import { formatConLocation, resolveConventionDates, searchConDirectory, type DirectoryConvention } from '@/lib/domain/con-directory'
 import type { ConEvent } from '@/lib/domain/types'
 import { safeHref } from '@/lib/safe-href'
 import { createClient } from '@/lib/supabase/client'
@@ -27,8 +29,27 @@ export function EventForm({
   const [end, setEnd] = useState(event?.end_date ?? prefill?.end_date ?? '')
   const [url, setUrl] = useState(event?.url ?? prefill?.url ?? '')
   const [notes, setNotes] = useState(event?.notes ?? prefill?.notes ?? '')
+  const [autofilledFrom, setAutofilledFrom] = useState<string | null>(prefill?.location ? (prefill.name ?? 'selected convention') : null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+
+  // Live 2027 convention autofill suggestions as the user types a name manually
+  const suggestions = useMemo(() => {
+    if (event || autofilledFrom) return []
+    const q = name.trim()
+    if (q.length < 2) return []
+    return searchConDirectory(q).slice(0, 4)
+  }, [event, autofilledFrom, name])
+
+  function applySuggestion(con: DirectoryConvention) {
+    const dates = resolveConventionDates(con)
+    setName(con.name)
+    setLocation(formatConLocation(con))
+    setStart(dates.start_date)
+    setEnd(dates.end_date)
+    setUrl(con.url)
+    setAutofilledFrom(con.name)
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -53,8 +74,51 @@ export function EventForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <Input label="Event name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="Anime Expo 2027" />
-      <Input label="Location" value={location} onChange={(e) => setLocation(e.target.value)} maxLength={160} placeholder="Los Angeles, CA" />
+      <div className="flex flex-col gap-1.5">
+        <Input
+          label="Event name"
+          value={name}
+          onChange={(e) => { setName(e.target.value); if (autofilledFrom) setAutofilledFrom(null) }}
+          maxLength={120}
+          required
+          placeholder="Anime Expo 2027, FAN EXPO Dallas…"
+        />
+        {suggestions.length > 0 && (
+          <div className="flex flex-col gap-1 rounded-2xl border border-lilac/40 bg-lilac/15 p-2">
+            <span className="inline-flex items-center gap-1 px-1 text-[11px] font-bold text-ink/70">
+              <Sparkles size={12} aria-hidden /> Autofill 2027 dates &amp; location:
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestions.map((con) => (
+                <button
+                  key={con.id}
+                  type="button"
+                  onClick={() => applySuggestion(con)}
+                  className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold shadow-xs transition hover:bg-candy/30"
+                >
+                  {con.name} · {con.location}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <Input
+          label="Location"
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          maxLength={160}
+          placeholder="Convention center, city, state"
+        />
+        {autofilledFrom && location && (
+          <p className="text-xs font-semibold text-emerald-700">
+            ✓ Autofilled from {autofilledFrom} — edit freely if needed
+          </p>
+        )}
+      </div>
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Starts" type="date" value={start} onChange={(e) => setStart(e.target.value)} required />
         <Input label="Ends (optional)" type="date" value={end} min={start || undefined} onChange={(e) => setEnd(e.target.value)} />

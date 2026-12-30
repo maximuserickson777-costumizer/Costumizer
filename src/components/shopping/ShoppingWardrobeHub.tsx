@@ -5,12 +5,14 @@ import Link from 'next/link'
 import { useCallback, useMemo, useState } from 'react'
 import { Check, ExternalLink, Plus, Recycle, RotateCcw, Ruler, Search, ShoppingBag } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { ImageLightbox } from '@/components/ui/ImageLightbox'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { celebrate } from '@/components/fun/celebrate'
 import { createItem, updateItem } from '@/lib/data/items'
 import { refPhotoUrl } from '@/lib/data/photos'
 import { coverUrl } from '@/lib/data/storage'
+import { frameImageStyle } from '@/lib/domain/image-frame'
 import { daysUntil, formatMoney, itemCost, itemEstimatedCost } from '@/lib/domain/progress'
 import {
   ITEM_CATEGORIES,
@@ -80,8 +82,26 @@ export function ShoppingWardrobeHub({
   const [cosplaySearch, setCosplaySearch] = useState('')
   const [keepOriginalPrice, setKeepOriginalPrice] = useState(false)
   const [addingToId, setAddingToId] = useState<string | null>(null)
+  const [previewImg, setPreviewImg] = useState<{ url: string; alt: string } | null>(null)
 
   const getPhotoUrl = useCallback((path: string) => refPhotoUrl(sb, path), [sb])
+
+  const resolveThumb = useCallback(
+    (item: Pick<ShoppingItem, 'source_photo_path' | 'source_photo_frame' | 'image_url' | 'cosplay_cover_path' | 'cosplay_cover_frame'>) => {
+      if (item.source_photo_path) {
+        return { url: getPhotoUrl(item.source_photo_path), frame: item.source_photo_frame, isRef: true }
+      }
+      if (item.image_url) {
+        return { url: item.image_url, frame: null, isRef: true }
+      }
+      if (item.cosplay_cover_path) {
+        const u = coverUrl(sb, item.cosplay_cover_path)
+        if (u) return { url: u, frame: item.cosplay_cover_frame, isRef: false }
+      }
+      return null
+    },
+    [getPhotoUrl, sb],
+  )
 
   const activeBuyCount = useMemo(() => shopping.filter((i) => i.status !== 'done').length, [shopping])
   const completedBuyCount = useMemo(() => shopping.filter((i) => i.status === 'done').length, [shopping])
@@ -163,7 +183,15 @@ export function ShoppingWardrobeHub({
         setWardrobe((prev) => {
           if (prev.some((w) => w.id === saved.id)) return prev
           return [
-            { ...saved, source_cosplay_name: item.cosplay_name, source_cosplay_series: item.cosplay_series, source_photo_path: null },
+            {
+              ...saved,
+              source_cosplay_name: item.cosplay_name,
+              source_cosplay_series: item.cosplay_series,
+              source_photo_path: item.source_photo_path ?? null,
+              source_photo_frame: item.source_photo_frame ?? null,
+              cosplay_cover_path: item.cosplay_cover_path ?? null,
+              cosplay_cover_frame: item.cosplay_cover_frame ?? null,
+            },
             ...prev,
           ]
         })
@@ -401,6 +429,7 @@ export function ShoppingWardrobeHub({
                       const cost = it.price != null ? itemCost(it) : it.estimated_price != null ? itemEstimatedCost(it) : null
                       const done = it.status === 'done'
                       const ordered = it.status === 'in_progress'
+                      const thumb = resolveThumb(it)
                       return (
                         <li
                           key={it.id}
@@ -420,6 +449,22 @@ export function ShoppingWardrobeHub({
                           >
                             <Check size={14} strokeWidth={3} aria-hidden className={done ? 'text-ink' : 'text-ink/40'} />
                           </button>
+                          {thumb && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImg({ url: thumb.url, alt: `${it.name} (${it.cosplay_name})` })}
+                              aria-label={`View reference photo for ${it.name}`}
+                              className="relative h-12 w-12 shrink-0 cursor-zoom-in overflow-hidden rounded-xl border border-ink/10 bg-lilac/15 transition hover:ring-2 hover:ring-candy"
+                            >
+                              <img
+                                src={thumb.url}
+                                alt=""
+                                style={frameImageStyle(thumb.frame)}
+                                className="h-full w-full object-cover"
+                                referrerPolicy="no-referrer"
+                              />
+                            </button>
+                          )}
                           <div className="min-w-0 flex-1 basis-48">
                             <div className="flex flex-wrap items-center gap-2">
                               <Link
@@ -491,13 +536,26 @@ export function ShoppingWardrobeHub({
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filteredWardrobe.map((w) => {
-            const thumb = w.source_photo_path ? getPhotoUrl(w.source_photo_path) : w.image_url
+            const thumb = resolveThumb(w)
             const expDays = w.expires_on ? daysUntil(w.expires_on) : null
             return (
               <li key={w.id} className="sticker !transform-none flex flex-col gap-3 p-3.5">
                 <div className="flex items-center gap-3">
                   {thumb && (
-                    <img src={thumb} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover" referrerPolicy="no-referrer" />
+                    <button
+                      type="button"
+                      onClick={() => setPreviewImg({ url: thumb.url, alt: `${w.name} (${w.source_cosplay_name})` })}
+                      aria-label={`View reference photo for ${w.name}`}
+                      className="h-14 w-14 shrink-0 cursor-zoom-in overflow-hidden rounded-2xl border border-ink/10 bg-lilac/15 transition hover:ring-2 hover:ring-candy"
+                    >
+                      <img
+                        src={thumb.url}
+                        alt=""
+                        style={frameImageStyle(thumb.frame)}
+                        className="h-full w-full object-cover"
+                        referrerPolicy="no-referrer"
+                      />
+                    </button>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -645,6 +703,13 @@ export function ShoppingWardrobeHub({
           </div>
         )}
       </Modal>
+      <ImageLightbox
+        open={!!previewImg}
+        images={previewImg ? [previewImg] : []}
+        index={0}
+        onIndexChange={() => {}}
+        onClose={() => setPreviewImg(null)}
+      />
     </div>
   )
 }

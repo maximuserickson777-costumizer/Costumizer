@@ -8,6 +8,12 @@ function stripHtml(s: string): string {
   return s.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#039;/g, "'").trim()
 }
 
+function extractLocation(snippet: string): string {
+  // Match common Wikipedia phrasing: "held in City, State" or "in City, Country"
+  const m = /\b(?:held|takes place|located|in)\s+([A-Z][A-Za-z.\- ]{1,24},\s*[A-Z][A-Za-z.\- ]{1,20})\b/.exec(snippet)
+  return m ? m[1].trim() : 'See event site'
+}
+
 async function searchWikipediaCons(q: string): Promise<DirectoryConvention[]> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 3000)
@@ -37,9 +43,9 @@ async function searchWikipediaCons(q: string): Promise<DirectoryConvention[]> {
       results.push({
         id: `wiki-${hit.pageid}`,
         name: hit.title,
-        location: 'See event site',
+        location: extractLocation(snippet),
         country: '',
-        typicalMonth: new Date().getMonth() + 1,
+        typicalMonth: 6,
         typicalDay: 15,
         durationDays: 3,
         url: `https://en.wikipedia.org/wiki/${encodeURIComponent(hit.title.replace(/ /g, '_'))}`,

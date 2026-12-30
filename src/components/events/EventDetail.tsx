@@ -10,8 +10,9 @@ import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { listCosplaySummaries, updateCosplay } from '@/lib/data/cosplays'
 import { isMissingSchemaError } from '@/lib/data/errors'
-import { assignCosplay, deleteEvent, getEvent, listEventLinks, unassignCosplay, updateEvent } from '@/lib/data/events'
+import { assignCosplay, deleteEvent, getEvent, listEventLinks, unassignCosplay, updateEvent, uploadWornEventPhoto } from '@/lib/data/events'
 import { listPackingItems } from '@/lib/data/packing'
+import { refPhotoUrl } from '@/lib/data/photos'
 import { getProfile } from '@/lib/data/profile'
 import { generateShareToken } from '@/lib/data/sharing'
 import { coverUrl } from '@/lib/data/storage'
@@ -34,6 +35,7 @@ export function EventDetail({ id }: { id: string }) {
   const [event, setEvent] = useState<ConEvent | null>(null)
   const [cosplays, setCosplays] = useState<CosplaySummary[]>([])
   const [planned, setPlanned] = useState<Record<string, string | null>>({})
+  const [wornUrls, setWornUrls] = useState<Record<string, string | null>>({})
   const [packingItems, setPackingItems] = useState<EventPackingItem[]>([])
   const [currency, setCurrency] = useState('USD')
   const [editing, setEditing] = useState(false)
@@ -59,6 +61,7 @@ export function EventDetail({ id }: { id: string }) {
         if (cancelled) return
         setEvent(ev); setCosplays(all); setCurrency(profile.currency); setPackingItems(pack)
         setPlanned(Object.fromEntries(links.map((l) => [l.cosplay_id, l.planned_day])))
+        setWornUrls(Object.fromEntries(links.map((l) => [l.cosplay_id, l.worn_photo_path ? refPhotoUrl(sb, l.worn_photo_path) : null])))
         setState({ status: 'ok' })
       } catch {
         if (!cancelled) setState({ status: 'error' })
@@ -102,6 +105,21 @@ export function EventDetail({ id }: { id: string }) {
     setDeleting(true)
     try { await deleteEvent(sb, id); toast({ title: 'Event deleted', emoji: '🗑️' }); router.push('/events') }
     catch { toast({ title: "Couldn't delete the event", emoji: '🙈' }); setDeleting(false) }
+  }
+
+  async function handleUploadWornPhoto(cosplayId: string, file: File) {
+    // Immediate local preview so it works cleanly even before DB migration 0011 is applied
+    const previewUrl = URL.createObjectURL(file)
+    setWornUrls((prev) => ({ ...prev, [cosplayId]: previewUrl }))
+    try {
+      const { storagePath, persistedInDb } = await uploadWornEventPhoto(sb, id, cosplayId, file)
+      setWornUrls((prev) => ({ ...prev, [cosplayId]: refPhotoUrl(sb, storagePath) }))
+      toast(persistedInDb
+        ? { title: 'After-con photo saved! 🌟', emoji: '📸' }
+        : { title: 'Photo added to card! Run migration 0011 to save across sessions', emoji: '📸' })
+    } catch (err) {
+      toast({ title: err instanceof Error && err.message.length < 90 ? err.message : "Couldn't upload worn photo (preview still ready!)", emoji: '📸' })
+    }
   }
 
   async function toggleShare(enable: boolean) {
@@ -163,7 +181,9 @@ export function EventDetail({ id }: { id: string }) {
             event={event}
             cosplays={assigned}
             planned={planned}
+            wornUrls={wornUrls}
             getCoverUrl={(path) => coverUrl(sb, path)}
+            onUploadWornPhoto={handleUploadWornPhoto}
           />
           <Button variant="danger" size="sm" onClick={() => setConfirming(true)}><Trash2 size={16} aria-hidden="true" /> Delete</Button>
         </div>

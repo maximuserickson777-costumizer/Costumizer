@@ -70,31 +70,33 @@ export async function updateItem(sb: SupabaseClient, id: string, patch: ItemPatc
 export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<WardrobeItem[]> {
   const { data, error } = await sb
     .from('items')
-    .select('*, cosplays!inner(character_name, series), item_photos(storage_path, position)')
+    .select('*, cosplays!inner(character_name, series, cover_image_path, cover_frame), item_photos(storage_path, position, frame)')
     .eq('status', 'done')
     .order('done_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
   if (error) {
-    // Fallback if item_photos table doesn't exist
     const fb = await sb
       .from('items')
-      .select('*, cosplays!inner(character_name, series)')
+      .select('*, cosplays!inner(character_name, series, cover_image_path)')
       .eq('status', 'done')
       .order('done_at', { ascending: false, nullsFirst: false })
     if (fb.error) throw fb.error
-    return ((fb.data ?? []) as unknown as (Item & { cosplays: { character_name: string; series: string | null } })[]).map((row) => {
+    return ((fb.data ?? []) as unknown as (Item & { cosplays: { character_name: string; series: string | null; cover_image_path?: string | null } })[]).map((row) => {
       const { cosplays, ...item } = row
       return {
         ...item,
         source_cosplay_name: cosplays.character_name,
         source_cosplay_series: cosplays.series,
         source_photo_path: null,
+        source_photo_frame: null,
+        cosplay_cover_path: cosplays.cover_image_path ?? null,
+        cosplay_cover_frame: null,
       }
     })
   }
   return ((data ?? []) as unknown as (Item & {
-    cosplays: { character_name: string; series: string | null }
-    item_photos?: { storage_path: string; position: number }[]
+    cosplays: { character_name: string; series: string | null; cover_image_path?: string | null; cover_frame?: Item['reused_from_item_id'] }
+    item_photos?: { storage_path: string; position: number; frame?: { x: number; y: number; zoom: number } | null }[]
   })[]).map((row) => {
     const { cosplays, item_photos, ...item } = row
     const firstPhoto = [...(item_photos ?? [])].sort((a, b) => a.position - b.position)[0]
@@ -103,6 +105,9 @@ export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<Wa
       source_cosplay_name: cosplays.character_name,
       source_cosplay_series: cosplays.series,
       source_photo_path: firstPhoto?.storage_path ?? null,
+      source_photo_frame: firstPhoto?.frame ?? null,
+      cosplay_cover_path: cosplays.cover_image_path ?? null,
+      cosplay_cover_frame: (cosplays.cover_frame as { x: number; y: number; zoom: number } | null | undefined) ?? null,
     }
   })
 }
@@ -111,21 +116,51 @@ export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<Wa
 export async function listShoppingItems(sb: SupabaseClient): Promise<ShoppingItem[]> {
   const { data, error } = await sb
     .from('items')
-    .select('*, cosplays!inner(character_name, series, color, is_archived)')
+    .select('*, cosplays!inner(character_name, series, color, is_archived, cover_image_path, cover_frame), item_photos(storage_path, position, frame)')
     .eq('mode', 'buy')
     .eq('cosplays.is_archived', false)
     .order('store', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })
-  if (error) throw error
+  if (error) {
+    const fb = await sb
+      .from('items')
+      .select('*, cosplays!inner(character_name, series, color, is_archived, cover_image_path)')
+      .eq('mode', 'buy')
+      .eq('cosplays.is_archived', false)
+      .order('store', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false })
+    if (fb.error) throw fb.error
+    return ((fb.data ?? []) as unknown as (Item & {
+      cosplays: { character_name: string; series: string | null; color: string | null; is_archived: boolean; cover_image_path?: string | null }
+    })[]).map((row) => {
+      const { cosplays, ...item } = row
+      return {
+        ...item,
+        cosplay_name: cosplays.character_name,
+        cosplay_series: cosplays.series,
+        cosplay_color: cosplays.color,
+        source_photo_path: null,
+        source_photo_frame: null,
+        cosplay_cover_path: cosplays.cover_image_path ?? null,
+        cosplay_cover_frame: null,
+      }
+    })
+  }
   return ((data ?? []) as unknown as (Item & {
-    cosplays: { character_name: string; series: string | null; color: string | null; is_archived: boolean }
+    cosplays: { character_name: string; series: string | null; color: string | null; is_archived: boolean; cover_image_path?: string | null; cover_frame?: { x: number; y: number; zoom: number } | null }
+    item_photos?: { storage_path: string; position: number; frame?: { x: number; y: number; zoom: number } | null }[]
   })[]).map((row) => {
-    const { cosplays, ...item } = row
+    const { cosplays, item_photos, ...item } = row
+    const firstPhoto = [...(item_photos ?? [])].sort((a, b) => a.position - b.position)[0]
     return {
       ...item,
       cosplay_name: cosplays.character_name,
       cosplay_series: cosplays.series,
       cosplay_color: cosplays.color,
+      source_photo_path: firstPhoto?.storage_path ?? null,
+      source_photo_frame: firstPhoto?.frame ?? null,
+      cosplay_cover_path: cosplays.cover_image_path ?? null,
+      cosplay_cover_frame: cosplays.cover_frame ?? null,
     }
   })
 }
