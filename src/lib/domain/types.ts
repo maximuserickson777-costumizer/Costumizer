@@ -6,6 +6,24 @@ export type ItemCategory =
   | 'accessories' | 'shoes' | 'materials' | 'other'
 
 export type DefaultView = 'cards' | 'bubbles' | 'list'
+export type ThemeMode = 'light' | 'dark' | 'system'
+
+export interface Measurements {
+  unit: 'in' | 'cm'
+  height?: string
+  chest?: string
+  waist?: string
+  hips?: string
+  shoulders?: string
+  inseam?: string
+  shoe_size?: string
+  head?: string
+  wig_cap?: string
+  contacts_bc?: string
+  contacts_dia?: string
+  contacts_power?: string
+  notes?: string
+}
 
 export interface Profile {
   id: string
@@ -16,6 +34,8 @@ export interface Profile {
   onboarded: boolean
   default_view: DefaultView
   celebrations: boolean
+  measurements?: Measurements | null
+  theme?: ThemeMode
 }
 
 export interface ImageFrame {
@@ -42,6 +62,7 @@ export interface Cosplay {
   deadline: string | null
   color: string | null
   category_order: string[] | null
+  share_token?: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -57,12 +78,28 @@ export interface Item {
   store: string | null
   image_url: string | null
   price: number | null
+  estimated_price?: number | null
+  shipping_cost?: number | null
+  reused_from_item_id?: string | null
+  expires_on?: string | null
   quantity: number
   status: ItemStatus
   notes: string | null
   position: number
   done_at: string | null
   created_at: string | null
+}
+
+export interface WardrobeItem extends Item {
+  source_cosplay_name: string
+  source_cosplay_series: string | null
+  source_photo_path?: string | null
+}
+
+export interface ShoppingItem extends Item {
+  cosplay_name: string
+  cosplay_series: string | null
+  cosplay_color: string | null
 }
 
 export interface ItemStep {
@@ -141,7 +178,89 @@ export interface ConEvent {
   end_date: string | null
   url: string | null
   notes: string | null
+  share_token?: string | null
   created_at: string | null
+}
+
+export interface WipPhoto {
+  id: string
+  user_id: string
+  cosplay_id: string
+  item_id: string | null
+  storage_path: string
+  caption: string | null
+  taken_on: string
+  frame?: ImageFrame | null
+  position: number
+  created_at: string | null
+}
+
+export type PackingCategory = 'cosplay' | 'emergency' | 'personal' | 'other'
+
+export interface EventPackingItem {
+  id: string
+  user_id: string
+  event_id: string
+  cosplay_id: string | null
+  category: PackingCategory
+  title: string
+  is_packed: boolean
+  position: number
+  created_at: string | null
+}
+
+export interface SharedCosplay {
+  character_name: string
+  series: string | null
+  variant: string | null
+  cover_image_path: string | null
+  cover_frame: ImageFrame | null
+  notes: string | null
+  status: CosplayStatus
+  started_at: string | null
+  finished_at: string | null
+  deadline: string | null
+  color: string | null
+  owner_name: string | null
+  currency: string
+  minutes_logged: number
+  items: {
+    id: string
+    name: string
+    mode: ItemMode
+    category: ItemCategory
+    status: ItemStatus
+    store: string | null
+    url: string | null
+    quantity: number
+    reused_from_item_id: string | null
+    steps: { title: string; is_done: boolean }[]
+  }[]
+  ref_photos: { storage_path: string; frame: ImageFrame | null }[]
+  wip_photos: { storage_path: string; caption: string | null; taken_on: string; frame: ImageFrame | null }[]
+}
+
+export interface SharedEvent {
+  name: string
+  location: string | null
+  start_date: string
+  end_date: string | null
+  url: string | null
+  notes: string | null
+  owner_name: string | null
+  cosplays: {
+    character_name: string
+    series: string | null
+    variant: string | null
+    cover_image_path: string | null
+    cover_frame: ImageFrame | null
+    status: CosplayStatus
+    color: string | null
+    planned_day: string | null
+    share_token: string | null
+    items_total: number
+    items_done: number
+  }[]
 }
 
 export interface CosplayEventLink {
@@ -172,7 +291,7 @@ export interface UserStats {
   distinct_categories_done: number
 }
 
-export type CosplaySummaryItem = Pick<Item, 'price' | 'quantity' | 'status'> & {
+export type CosplaySummaryItem = Pick<Item, 'price' | 'quantity' | 'status' | 'estimated_price' | 'shipping_cost'> & {
   item_steps?: Pick<ItemStep, 'is_done'>[]
 }
 

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent } from '@/lib/domain/dates'
+import { crunchPace, deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent } from '@/lib/domain/dates'
 import { formatMinutes, minutesSpent, spent } from '@/lib/domain/progress'
 import type { SortKey } from '@/lib/domain/sort-filter'
 import { cardSortMetric } from '@/lib/domain/sort-metric'
@@ -44,6 +44,8 @@ export function CosplayCard({
   const dlLabel = deadlineLabel(effDeadline, cosplay.status)
   const urgent = isDeadlineUrgent(effDeadline, cosplay.status)
   const elapsed = elapsedLabel(cosplay.started_at, cosplay.finished_at, cosplay.status)
+  const remainingItems = cosplay.items.filter((i) => i.status !== 'done').length
+  const pace = crunchPace(remainingItems, effDeadline, cosplay.status)
   const spentAmt = spent(cosplay.items)
   const money = (n: number) => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(n) } catch { return `${n}` } }
   const accent = cosplay.color ?? undefined
@@ -98,6 +100,11 @@ export function CosplayCard({
           {dlLabel && sortKey !== 'deadline' && (
             <span className={`rounded-full px-2 py-0.5 ${urgent ? 'bg-red-100 text-red-700' : 'bg-sky/30'}`}>
               📅 {dlLabel}
+            </span>
+          )}
+          {pace && (
+            <span className={`rounded-full px-2 py-0.5 ${pace.level === 'crunch' ? 'bg-red-100 text-red-700' : pace.level === 'busy' ? 'bg-butter/70' : 'bg-mint/45'}`}>
+              {pace.label}
             </span>
           )}
           {!metric.showProgressBar && (

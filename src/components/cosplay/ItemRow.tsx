@@ -6,7 +6,7 @@ import { Check, ExternalLink, GripVertical, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { checkedStatus } from '@/lib/data/detail-helpers'
 import { safeHref } from '@/lib/safe-href'
-import { formatMinutes, formatMoney, itemCost } from '@/lib/domain/progress'
+import { daysUntil, formatMinutes, formatMoney, itemCost } from '@/lib/domain/progress'
 import { frameImageStyle } from '@/lib/domain/image-frame'
 import type { ImageFrame, Item, ItemMode, ItemPhoto, ItemStep } from '@/lib/domain/types'
 import { ItemSteps } from './ItemSteps'
@@ -85,18 +85,35 @@ export function ItemRow({
         </button>
       )}
       <div className="min-w-0 flex-1 basis-40">
-        <button
-          type="button"
-          onClick={() => onEdit(item)}
-          aria-label={`Edit ${item.name}`}
-          className={`font-display block max-w-full cursor-pointer truncate text-left text-lg font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ink ${done ? 'line-through decoration-2' : ''}`}
-        >
-          {item.name}
-        </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onEdit(item)}
+            aria-label={`Edit ${item.name}`}
+            className={`font-display block max-w-full cursor-pointer truncate text-left text-lg font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ink ${done ? 'line-through decoration-2' : ''}`}
+          >
+            {item.name}
+          </button>
+          {item.reused_from_item_id && (
+            <span className="rounded-full bg-mint/45 px-2 py-0.5 text-[10px] font-bold">♻️ Wardrobe</span>
+          )}
+          {item.expires_on && (() => {
+            const d = daysUntil(item.expires_on)
+            const cls = d < 0 ? 'bg-red-100 text-red-700' : d <= 30 ? 'bg-butter/70' : 'bg-ink/10'
+            return (
+              <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${cls}`}>
+                {d < 0 ? '⚠️ Expired' : `⏳ Exp ${item.expires_on}`}
+              </span>
+            )
+          })()}
+        </div>
         <p className="truncate text-xs text-ink/70">
           {total != null
-            ? `${formatMoney(item.price ?? 0, currency)}${item.quantity > 1 ? ` × ${item.quantity} = ${formatMoney(total, currency)}` : ''}`
-            : 'No price yet'}
+            ? `${formatMoney(item.price ?? 0, currency)}${item.quantity > 1 ? ` × ${item.quantity}` : ''}${(item.shipping_cost ?? 0) > 0 ? ` + ${formatMoney(item.shipping_cost ?? 0, currency)} ship` : ''}${item.quantity > 1 || (item.shipping_cost ?? 0) > 0 ? ` = ${formatMoney(total, currency)}` : ''}`
+            : item.estimated_price != null
+              ? `Est. ${formatMoney(item.estimated_price * item.quantity + (item.shipping_cost ?? 0), currency)}`
+              : 'No price yet'}
+          {total != null && item.estimated_price != null ? ` (est. ${formatMoney(item.estimated_price * item.quantity, currency)})` : ''}
           {item.store ? ` · ${item.store}` : ''}
           {loggedMinutes > 0 ? ` · ⏱️ ${formatMinutes(loggedMinutes)}` : ''}
         </p>

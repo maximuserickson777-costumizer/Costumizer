@@ -23,6 +23,68 @@ body {
   background-attachment: fixed;
 }
 
+/* Midnight Craft-Room Dark Mode */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #f3ecff;
+  --color-candy: #ff7ac0;
+  --color-lilac: #a78bfa;
+  --color-mint: #5fd6b1;
+  --color-sky: #6ec4ff;
+  --color-butter: #ffd36b;
+}
+
+html[data-theme="dark"] body {
+  background-color: #130e24;
+  background-image:
+    radial-gradient(circle at 15% 22%, rgb(255 230 250 / 0.35) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle at 72% 64%, rgb(167 139 250 / 0.35) 0 1.5px, transparent 2.5px),
+    linear-gradient(135deg, #17102c 0%, #1c1538 52%, #111c33 100%);
+}
+
+html[data-theme="dark"] .sticker {
+  background: #21193b;
+  border-color: rgb(243 236 255 / 0.14);
+  box-shadow: 0 6px 0 rgb(7 4 18 / 0.55), 0 12px 24px rgb(10 6 28 / 0.45);
+}
+
+html[data-theme="dark"] .sticker:hover {
+  box-shadow: 0 8px 0 rgb(7 4 18 / 0.6), 0 16px 28px rgb(167 139 250 / 0.22);
+}
+
+html[data-theme="dark"] .bg-white { background-color: #21193b; }
+html[data-theme="dark"] .bg-white\/95 { background-color: rgb(33 25 59 / 0.95); }
+html[data-theme="dark"] .bg-white\/90 { background-color: rgb(33 25 59 / 0.9); }
+html[data-theme="dark"] .bg-white\/80 { background-color: rgb(33 25 59 / 0.85); }
+html[data-theme="dark"] .bg-white\/60 { background-color: rgb(25 19 46 / 0.72); }
+html[data-theme="dark"] .bg-red-50 { background-color: rgb(127 29 29 / 0.35); }
+html[data-theme="dark"] .bg-red-100 { background-color: rgb(153 27 27 / 0.45); }
+html[data-theme="dark"] .text-red-600,
+html[data-theme="dark"] .text-red-700 { color: #fda4af; }
+html[data-theme="dark"] .text-emerald-700 { color: #6ee7b7; }
+html[data-theme="dark"] .bg-candy,
+html[data-theme="dark"] .bg-lilac,
+html[data-theme="dark"] .bg-mint,
+html[data-theme="dark"] .bg-sky,
+html[data-theme="dark"] .bg-butter,
+html[data-theme="dark"] .bg-butter\/60,
+html[data-theme="dark"] .bg-butter\/70,
+html[data-theme="dark"] .bg-sky\/60,
+html[data-theme="dark"] .bg-mint\/70 {
+  color: #1c1333;
+}
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background-color: #18112e;
+  color: #f3ecff;
+  border-color: rgb(243 236 255 / 0.2);
+}
+html[data-theme="dark"] option {
+  background-color: #18112e;
+  color: #f3ecff;
+}
+
 .font-display {
   font-family: var(--font-display);
 }
@@ -47,4 +109,25 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .sticker, .sticker:hover { transition: none; transform: none; }
+}
+
+@media print {
+  html, html[data-theme="dark"] {
+    --color-ink: #1f1733;
+    color-scheme: light;
+  }
+  body, html[data-theme="dark"] body {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #1f1733 !important;
+  }
+  .no-print, header.app-chrome, nav.app-chrome {
+    display: none !important;
+  }
+  .sticker, html[data-theme="dark"] .sticker {
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border: 1px solid #d4cde6 !important;
+    break-inside: avoid;
+  }
 }

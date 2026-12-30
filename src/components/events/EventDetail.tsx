@@ -3,21 +3,26 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pencil, Trash2, X } from 'lucide-react'
+import { Link2, Pencil, Share2, Trash2, X } from 'lucide-react'
 import { CosplayCard } from '@/components/cosplay/CosplayCard'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { listCosplaySummaries, updateCosplay } from '@/lib/data/cosplays'
-import { assignCosplay, deleteEvent, getEvent, listEventLinks, unassignCosplay } from '@/lib/data/events'
+import { isMissingSchemaError } from '@/lib/data/errors'
+import { assignCosplay, deleteEvent, getEvent, listEventLinks, unassignCosplay, updateEvent } from '@/lib/data/events'
+import { listPackingItems } from '@/lib/data/packing'
 import { getProfile } from '@/lib/data/profile'
+import { generateShareToken } from '@/lib/data/sharing'
 import { coverUrl } from '@/lib/data/storage'
 import { eventCountdownLabel, eventReadiness, formatEventDates } from '@/lib/domain/events'
-import type { ConEvent, CosplaySummary } from '@/lib/domain/types'
+import type { ConEvent, CosplaySummary, EventPackingItem } from '@/lib/domain/types'
 import { safeHref } from '@/lib/safe-href'
 import { createClient } from '@/lib/supabase/client'
 import { AssignCosplays } from './AssignCosplays'
 import { EventForm } from './EventForm'
+import { EventPackingList } from './EventPackingList'
+import { LineupCardButton } from './LineupCardButton'
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'missing' } | { status: 'ok' }
 
@@ -29,9 +34,12 @@ export function EventDetail({ id }: { id: string }) {
   const [event, setEvent] = useState<ConEvent | null>(null)
   const [cosplays, setCosplays] = useState<CosplaySummary[]>([])
   const [planned, setPlanned] = useState<Record<string, string | null>>({})
+  const [packingItems, setPackingItems] = useState<EventPackingItem[]>([])
   const [currency, setCurrency] = useState('USD')
   const [editing, setEditing] = useState(false)
   const [assigning, setAssigning] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [sharingBusy, setSharingBusy] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
@@ -42,9 +50,14 @@ export function EventDetail({ id }: { id: string }) {
         const ev = await getEvent(sb, id)
         if (cancelled) return
         if (!ev) return setState({ status: 'missing' })
-        const [all, links, profile] = await Promise.all([listCosplaySummaries(sb), listEventLinks(sb, id), getProfile(sb)])
+        const [all, links, profile, pack] = await Promise.all([
+          listCosplaySummaries(sb),
+          listEventLinks(sb, id),
+          getProfile(sb),
+          listPackingItems(sb, id).catch(() => [] as EventPackingItem[]),
+        ])
         if (cancelled) return
-        setEvent(ev); setCosplays(all); setCurrency(profile.currency)
+        setEvent(ev); setCosplays(all); setCurrency(profile.currency); setPackingItems(pack)
         setPlanned(Object.fromEntries(links.map((l) => [l.cosplay_id, l.planned_day])))
         setState({ status: 'ok' })
       } catch {
@@ -91,6 +104,27 @@ export function EventDetail({ id }: { id: string }) {
     catch { toast({ title: "Couldn't delete the event", emoji: '🙈' }); setDeleting(false) }
   }
 
+  async function toggleShare(enable: boolean) {
+    if (!event) return
+    setSharingBusy(true)
+    try {
+      const token = enable ? (event.share_token || generateShareToken()) : null
+      const saved = await updateEvent(sb, event.id, { share_token: token })
+      setEvent(saved)
+      toast({ title: enable ? 'Lineup share link ready!' : 'Share link turned off', emoji: enable ? '🔗' : '🔒' })
+    } catch (err) {
+      toast(isMissingSchemaError(err)
+        ? { title: 'Run migration 0010_costumizer_pro.sql in Supabase to enable sharing', emoji: '🛠️' }
+        : { title: "Couldn't update share link", emoji: '🙈' })
+    } finally {
+      setSharingBusy(false)
+    }
+  }
+
+  const shareUrl = event?.share_token && typeof window !== 'undefined'
+    ? `${window.location.origin}/share/event/${event.share_token}`
+    : event?.share_token ? `/share/event/${event.share_token}` : null
+
   if (state.status === 'loading') return <p className="text-ink/60" role="status">Loading event…</p>
   if (state.status !== 'ok' || !event) {
     const missing = state.status === 'missing'
@@ -122,6 +156,15 @@ export function EventDetail({ id }: { id: string }) {
         <p className="font-semibold">{total === 0 ? 'No cosplays planned yet 🧵' : `${ready} of ${total} ready${ready === total ? ' ✅' : ''}`}</p>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden="true" /> Edit</Button>
+          <Button variant="secondary" size="sm" onClick={() => setShareOpen(true)}>
+            {event.share_token ? <Link2 size={16} aria-hidden="true" /> : <Share2 size={16} aria-hidden="true" />} {event.share_token ? 'Shared lineup' : 'Share lineup'}
+          </Button>
+          <LineupCardButton
+            event={event}
+            cosplays={assigned}
+            planned={planned}
+            getCoverUrl={(path) => coverUrl(sb, path)}
+          />
           <Button variant="danger" size="sm" onClick={() => setConfirming(true)}><Trash2 size={16} aria-hidden="true" /> Delete</Button>
         </div>
       </header>
@@ -161,7 +204,44 @@ export function EventDetail({ id }: { id: string }) {
         )}
       </section>
 
+      <EventPackingList sb={sb} eventId={event.id} assignedCosplays={assigned} initialItems={packingItems} />
+
       <AssignCosplays open={assigning} onClose={() => setAssigning(false)} cosplays={cosplays} assignedIds={assignedIds} onAssign={assign} onUnassign={unassign} />
+      <Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share Con Lineup 🔗">
+        {event.share_token && shareUrl ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink/75">
+              Share this public read-only lineup link with friends, photographers, or Discord servers!
+            </p>
+            <div className="flex gap-2">
+              <input readOnly value={shareUrl} aria-label="Public event lineup URL" className="min-w-0 flex-1 rounded-2xl border-2 border-ink/15 bg-white px-3 py-2 text-sm" />
+              <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(shareUrl); toast({ title: 'Link copied!', emoji: '📋' }) }}>
+                Copy
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center rounded-full bg-lilac/30 px-4 py-2 text-sm font-semibold hover:bg-lilac/50">
+                Preview public lineup ↗
+              </a>
+              <Button variant="danger" size="sm" disabled={sharingBusy} onClick={() => void toggleShare(false)}>
+                {sharingBusy ? 'Updating…' : 'Turn off sharing 🔒'}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink/75">
+              Turn on a public read-only link so others can see your cosplay lineup and schedule for {event.name}.
+            </p>
+            <div className="flex gap-2">
+              <Button disabled={sharingBusy} onClick={() => void toggleShare(true)}>
+                {sharingBusy ? 'Creating…' : 'Create public lineup link ✨'}
+              </Button>
+              <Button variant="ghost" onClick={() => setShareOpen(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
       <Modal open={editing} onClose={() => setEditing(false)} title="Edit event ✏️">
         <EventForm event={event} onCancel={() => setEditing(false)} onSaved={(e) => { setEvent(e); setEditing(false); toast({ title: 'Event updated', emoji: '💾' }) }} />
       </Modal>

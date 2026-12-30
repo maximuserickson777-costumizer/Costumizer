@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Item, ItemCategory, ItemMode } from '@/lib/domain/types'
+import type { Item, ItemCategory, ItemMode, ItemStatus, ShoppingItem, WardrobeItem } from '@/lib/domain/types'
 import { itemStatusPatch } from './detail-helpers'
+import { isMissingSchemaError } from './errors'
 
 export type ItemInput = {
   cosplay_id: string
@@ -11,6 +12,11 @@ export type ItemInput = {
   store: string | null
   image_url: string | null
   price: number | null
+  estimated_price?: number | null
+  shipping_cost?: number | null
+  reused_from_item_id?: string | null
+  expires_on?: string | null
+  status?: ItemStatus
   quantity: number
   notes: string | null
   /** Order within the category; omitted → DB default 0. */
@@ -18,6 +24,15 @@ export type ItemInput = {
 }
 
 export type ItemPatch = Partial<Omit<ItemInput, 'cosplay_id'> & Pick<Item, 'status'>>
+
+function stripProFields<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  const copy = { ...obj }
+  delete copy.estimated_price
+  delete copy.shipping_cost
+  delete copy.reused_from_item_id
+  delete copy.expires_on
+  return copy
+}
 
 export async function listItems(sb: SupabaseClient, cosplayId: string): Promise<Item[]> {
   const { data, error } = await sb.from('items').select('*').eq('cosplay_id', cosplayId)
@@ -29,17 +44,91 @@ export async function listItems(sb: SupabaseClient, cosplayId: string): Promise<
 export async function createItem(sb: SupabaseClient, input: ItemInput): Promise<Item> {
   const { data: { user } } = await sb.auth.getUser()
   if (!user) throw new Error('Not signed in')
-  const { data, error } = await sb.from('items').insert({ ...input, user_id: user.id }).select().single()
-  if (error) throw error
-  return data as Item
+  const statusExtra = input.status ? itemStatusPatch(input.status) : {}
+  const payload = { ...input, ...statusExtra, user_id: user.id }
+  const { data, error } = await sb.from('items').insert(payload).select().single()
+  if (!error) return data as Item
+  if (!isMissingSchemaError(error)) throw error
+  // Fallback before migration 0010 is applied
+  const fb = await sb.from('items').insert(stripProFields(payload)).select().single()
+  if (fb.error) throw fb.error
+  return fb.data as Item
 }
 
 /** Setting `status` also sets/clears `done_at`. */
 export async function updateItem(sb: SupabaseClient, id: string, patch: ItemPatch): Promise<Item> {
   const body = patch.status ? { ...patch, ...itemStatusPatch(patch.status) } : patch
   const { data, error } = await sb.from('items').update(body).eq('id', id).select().single()
+  if (!error) return data as Item
+  if (!isMissingSchemaError(error)) throw error
+  const fb = await sb.from('items').update(stripProFields(body as Record<string, unknown>)).eq('id', id).select().single()
+  if (fb.error) throw fb.error
+  return fb.data as Item
+}
+
+/** All completed items across the user's cosplays — selectable when adding an existing wardrobe item. */
+export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<WardrobeItem[]> {
+  const { data, error } = await sb
+    .from('items')
+    .select('*, cosplays!inner(character_name, series), item_photos(storage_path, position)')
+    .eq('status', 'done')
+    .order('done_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+  if (error) {
+    // Fallback if item_photos table doesn't exist
+    const fb = await sb
+      .from('items')
+      .select('*, cosplays!inner(character_name, series)')
+      .eq('status', 'done')
+      .order('done_at', { ascending: false, nullsFirst: false })
+    if (fb.error) throw fb.error
+    return ((fb.data ?? []) as unknown as (Item & { cosplays: { character_name: string; series: string | null } })[]).map((row) => {
+      const { cosplays, ...item } = row
+      return {
+        ...item,
+        source_cosplay_name: cosplays.character_name,
+        source_cosplay_series: cosplays.series,
+        source_photo_path: null,
+      }
+    })
+  }
+  return ((data ?? []) as unknown as (Item & {
+    cosplays: { character_name: string; series: string | null }
+    item_photos?: { storage_path: string; position: number }[]
+  })[]).map((row) => {
+    const { cosplays, item_photos, ...item } = row
+    const firstPhoto = [...(item_photos ?? [])].sort((a, b) => a.position - b.position)[0]
+    return {
+      ...item,
+      source_cosplay_name: cosplays.character_name,
+      source_cosplay_series: cosplays.series,
+      source_photo_path: firstPhoto?.storage_path ?? null,
+    }
+  })
+}
+
+/** All unpurchased Buy items across active (non-archived) cosplays for the Global Shopping List. */
+export async function listShoppingItems(sb: SupabaseClient): Promise<ShoppingItem[]> {
+  const { data, error } = await sb
+    .from('items')
+    .select('*, cosplays!inner(character_name, series, color, is_archived)')
+    .eq('mode', 'buy')
+    .neq('status', 'done')
+    .eq('cosplays.is_archived', false)
+    .order('store', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: false })
   if (error) throw error
-  return data as Item
+  return ((data ?? []) as unknown as (Item & {
+    cosplays: { character_name: string; series: string | null; color: string | null; is_archived: boolean }
+  })[]).map((row) => {
+    const { cosplays, ...item } = row
+    return {
+      ...item,
+      cosplay_name: cosplays.character_name,
+      cosplay_series: cosplays.series,
+      cosplay_color: cosplays.color,
+    }
+  })
 }
 
 export async function deleteItem(sb: SupabaseClient, id: string): Promise<void> {

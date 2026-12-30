@@ -34,7 +34,14 @@ export function AuthForm({ mode, action, next, notice }: Props) {
           <Button type="submit" disabled={pending}>{pending ? 'One sec…' : login ? 'Log in' : 'Create account'}</Button>
         </form>
         <p className="mt-4 text-center text-sm">
-          {login ? <>New here? <Link className="font-semibold underline" href="/signup">Sign up</Link></> : <>Already have an account? <Link className="font-semibold underline" href="/login">Log in</Link></>}
+          {login ? (
+            <>
+              <Link className="block mb-2 text-xs text-ink/70 underline" href="/forgot-password">Forgot your password?</Link>
+              New here? <Link className="font-semibold underline" href="/signup">Sign up</Link>
+            </>
+          ) : (
+            <>Already have an account? <Link className="font-semibold underline" href="/login">Log in</Link></>
+          )}
         </p>
       </Card>
     </main>

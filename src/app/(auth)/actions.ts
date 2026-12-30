@@ -43,3 +43,28 @@ export async function signOut() {
   await sb.auth.signOut()
   redirect('/login')
 }
+
+export async function requestPasswordReset(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const email = String(formData.get('email') ?? '').trim()
+  if (!email) return { error: 'Please enter your email address.' }
+
+  const h = await headers()
+  const host = h.get('x-forwarded-host') ?? h.get('host')
+  const proto = h.get('x-forwarded-proto') ?? (host?.startsWith('localhost') ? 'http' : 'https')
+  const redirectTo = host ? `${proto}://${host}/auth/callback?next=/reset-password` : undefined
+
+  const sb = await createClient()
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo })
+  if (error) return { error: error.message }
+  return { message: 'If an account matches that email, a reset link is on the way ✉️' }
+}
+
+export async function updatePassword(_prev: AuthState, formData: FormData): Promise<AuthState> {
+  const password = String(formData.get('password') ?? '')
+  if (password.length < 8) return { error: 'Password must be at least 8 characters.' }
+
+  const sb = await createClient()
+  const { error } = await sb.auth.updateUser({ password })
+  if (error) return { error: error.message }
+  redirect('/cosplays')
+}

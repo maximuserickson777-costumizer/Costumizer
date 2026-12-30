@@ -7,10 +7,12 @@ import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { useToast } from '@/components/ui/Toast'
 import { createCosplay, updateCosplay } from '@/lib/data/cosplays'
+import { createItem } from '@/lib/data/items'
 import type { Cosplay, ImageFrame } from '@/lib/domain/types'
 import { validateLifecycleDates } from '@/lib/data/cosplay-helpers'
 import { DEFAULT_FRAME } from '@/lib/domain/image-frame'
 import { todayLocal } from '@/lib/domain/progress'
+import { COSPLAY_TEMPLATES } from '@/lib/domain/templates'
 import { uploadCover } from '@/lib/data/storage'
 import { createClient } from '@/lib/supabase/client'
 import { CoverUpload } from './CoverUpload'
@@ -40,6 +42,7 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
   const [notes, setNotes] = useState(cosplay?.notes ?? '')
   const [cover, setCover] = useState<File | null>(null)
   const [coverFrame, setCoverFrame] = useState<ImageFrame>({ ...DEFAULT_FRAME })
+  const [templateId, setTemplateId] = useState<string>('blank')
   const [nameError, setNameError] = useState<string | undefined>()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -73,6 +76,26 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
         return
       }
       const created = await createCosplay(sb, input)
+      const chosenTemplate = COSPLAY_TEMPLATES.find((t) => t.id === templateId)
+      if (chosenTemplate && chosenTemplate.items.length > 0) {
+        await Promise.all(
+          chosenTemplate.items.map((tpl, idx) =>
+            createItem(sb, {
+              cosplay_id: created.id,
+              name: tpl.name,
+              category: tpl.category,
+              mode: tpl.mode,
+              quantity: 1,
+              price: null,
+              url: null,
+              store: null,
+              image_url: null,
+              notes: null,
+              position: idx,
+            }).catch(() => undefined),
+          ),
+        )
+      }
       if (cover) {
         try {
           const path = await uploadCover(sb, created.user_id, created.id, cover)
@@ -126,6 +149,37 @@ export function CosplayForm({ currency, cosplay, onSaved, onCancel }: CosplayFor
             className="rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30"
           />
         </div>
+        {!editing && (
+          <fieldset>
+            <legend className="mb-1.5 text-sm font-semibold">Starter template (optional)</legend>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {COSPLAY_TEMPLATES.map((tpl) => {
+                const active = templateId === tpl.id
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTemplateId(tpl.id)}
+                    className={`flex flex-col gap-1 rounded-2xl border-2 p-3 text-left transition ${
+                      active
+                        ? 'border-candy bg-candy/15 shadow-sm'
+                        : 'border-ink/10 bg-white/70 hover:border-lilac'
+                    }`}
+                  >
+                    <span className="font-display text-sm font-semibold">{tpl.emoji} {tpl.name}</span>
+                    <span className="text-xs text-ink/70">{tpl.description}</span>
+                    {tpl.items.length > 0 && (
+                      <span className="mt-1 text-[11px] font-semibold text-ink/60">
+                        Pre-fills {tpl.items.length} elements
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </div>
+          </fieldset>
+        )}
         {!editing && <CoverUpload file={cover} frame={coverFrame} onChange={setCover} onFrameChange={setCoverFrame} name={name} />}
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-3">

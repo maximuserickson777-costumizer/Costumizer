@@ -43,7 +43,7 @@ export async function createEvent(sb: SupabaseClient, input: EventInput): Promis
   return data as ConEvent
 }
 
-export async function updateEvent(sb: SupabaseClient, id: string, patch: Partial<EventInput>): Promise<ConEvent> {
+export async function updateEvent(sb: SupabaseClient, id: string, patch: Partial<EventInput & Pick<ConEvent, 'share_token'>>): Promise<ConEvent> {
   const { data, error } = await sb.from('events').update(patch).eq('id', id).select().single()
   if (error) throw error
   return data as ConEvent

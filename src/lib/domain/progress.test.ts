@@ -77,4 +77,12 @@ describe('progress helpers', () => {
     expect(nextItemStatus('in_progress')).toBe('done')
     expect(nextItemStatus('done')).toBe('todo')
   })
+  it('supports estimated_price and shipping_cost in totals', () => {
+    const items = [
+      { price: 40, estimated_price: 50, shipping_cost: 8, quantity: 1, status: 'done' as const },
+      { price: null, estimated_price: 25, shipping_cost: 5, quantity: 2, status: 'todo' as const },
+    ]
+    expect(spent(items)).toBe(48)
+    expect(estimatedTotal(items)).toBe(113)
+  })
 })

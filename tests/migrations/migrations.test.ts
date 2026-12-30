@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
-const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql']
+const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql', '0010_costumizer_pro.sql']
 
 let db: PGlite
 
@@ -225,6 +225,43 @@ describe('row level security', () => {
     const r = await db.query<{ name: string }>(`select name from storage.objects`)
     expect(r.rows.length).toBeGreaterThan(0)
     expect(r.rows.every((o) => o.name.startsWith(`${B}/`))).toBe(true)
+    await db.exec('reset role')
+  })
+
+  it('enforces RLS on wip_photos, event_packing_items, reused items, and public share RPCs (0010)', async () => {
+    await db.exec('reset role')
+    const iA = '30000000-0000-0000-0000-0000000000c1'
+    const iB = '30000000-0000-0000-0000-0000000000c2'
+    await db.query(`insert into items (id, cosplay_id, user_id, name, status) values ($1, $2, $3, 'bootsA', 'done'), ($4, $5, $6, 'bootsB', 'done')`, [iA, cA, A, iB, cB, B])
+    await db.query(`update cosplays set share_token = 'tok_cosplay_12345' where id = $1`, [cA])
+    await db.query(`update events set share_token = 'tok_event_12345' where id = $1`, [eA])
+    await db.query(`insert into cosplay_events (cosplay_id, event_id, user_id) values ($1, $2, $3) on conflict do nothing`, [cA, eA, A])
+
+    await as(B)
+    // Own reused item succeeds; reusing A's item fails
+    await db.query(`insert into items (cosplay_id, user_id, name, reused_from_item_id, estimated_price, shipping_cost, expires_on) values ($1, $2, 'reused boots', $3, 50, 5, '2028-01-01')`, [cB, B, iB])
+    await expect(db.query(`insert into items (cosplay_id, user_id, name, reused_from_item_id) values ($1, $2, 'stolen', $3)`, [cB, B, iA])).rejects.toThrow()
+
+    // WIP photos RLS
+    await db.query(`insert into wip_photos (cosplay_id, user_id, item_id, storage_path, caption) values ($1, $2, $3, 'b/wip.png', 'primed')`, [cB, B, iB])
+    await expect(db.query(`insert into wip_photos (cosplay_id, user_id, storage_path) values ($1, $2, 'x.png')`, [cA, B])).rejects.toThrow()
+    await expect(db.query(`insert into wip_photos (cosplay_id, user_id, item_id, storage_path) values ($1, $2, $3, 'x.png')`, [cB, B, iA])).rejects.toThrow()
+
+    // Event packing items RLS
+    await db.query(`insert into event_packing_items (event_id, user_id, cosplay_id, category, title) values ($1, $2, $3, 'emergency', 'Safety pins')`, [eB, B, cB])
+    await expect(db.query(`insert into event_packing_items (event_id, user_id, title) values ($1, $2, 'evil')`, [eA, B])).rejects.toThrow()
+    await expect(db.query(`insert into event_packing_items (event_id, user_id, cosplay_id, title) values ($1, $2, $3, 'evil')`, [eB, B, cA])).rejects.toThrow()
+
+    // Anon share RPCs
+    await db.exec('reset role')
+    await db.exec('set role anon')
+    const sc = await db.query<{ data: { character_name: string } | null }>(`select public.get_shared_cosplay('tok_cosplay_12345') as data`)
+    expect(sc.rows[0].data?.character_name).toBe('A')
+    const se = await db.query<{ data: { name: string; cosplays: unknown[] } | null }>(`select public.get_shared_event('tok_event_12345') as data`)
+    expect(se.rows[0].data?.name).toBe('EA')
+    expect(se.rows[0].data?.cosplays).toHaveLength(1)
+    const missing = await db.query<{ data: unknown }>(`select public.get_shared_cosplay('invalid_token_999') as data`)
+    expect(missing.rows[0].data).toBeNull()
     await db.exec('reset role')
   })
 })

@@ -19,15 +19,18 @@ import {
   addCosplayPhoto, addItemPhoto, deleteCosplayPhoto, deleteItemPhoto, MAX_REF_PHOTOS,
   refPhotoUrl, reorderCosplayPhotos, reorderItemPhotos, updateCosplayPhotoFrame, updateItemPhotoFrame,
 } from '@/lib/data/photos'
+import { generateShareToken } from '@/lib/data/sharing'
 import { coverUrl, uploadCover } from '@/lib/data/storage'
 import { createTask, deleteTask, updateTask } from '@/lib/data/tasks'
 import { createTimeLog, deleteTimeLog } from '@/lib/data/time-logs'
+import { addWipPhoto, deleteWipPhoto } from '@/lib/data/wip-photos'
 import type { OrderUpdate } from '@/lib/domain/item-order'
 import type {
-  ConEvent, Cosplay, CosplayFix, CosplayPhoto, EventDeadlineLink, FixKind, ImageFrame, Item, ItemCategory, ItemPhoto, ItemStep, Task, TimeLog,
+  ConEvent, Cosplay, CosplayFix, CosplayPhoto, EventDeadlineLink, FixKind, ImageFrame, Item, ItemCategory, ItemPhoto, ItemStep, Task, TimeLog, WardrobeItem, WipPhoto,
 } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { shouldPromptBudget } from '@/lib/domain/budget'
+import { Button } from '@/components/ui/Button'
 import { AddItemForm, type ItemFormValues } from './AddItemForm'
 import { BudgetPrompt } from './BudgetPrompt'
 import { CosplayHeader } from './CosplayHeader'
@@ -37,6 +40,7 @@ import { ItemList, type ItemGroupBy } from './ItemList'
 import { ReferencePhotos } from './ReferencePhotos'
 import { TaskChecklist } from './TaskChecklist'
 import { TimeTracker } from './TimeTracker'
+import { WipTimeline } from './WipTimeline'
 
 export type CosplayDetailProps = {
   initialCosplay: Cosplay
@@ -44,6 +48,8 @@ export type CosplayDetailProps = {
   initialSteps: ItemStep[]
   initialCosplayPhotos: CosplayPhoto[]
   initialItemPhotos: ItemPhoto[]
+  initialWipPhotos: WipPhoto[]
+  initialWardrobeItems: WardrobeItem[]
   initialFixes: CosplayFix[]
   initialTasks: Task[]
   initialLogs: TimeLog[]
@@ -53,7 +59,7 @@ export type CosplayDetailProps = {
   initialCoverUrl: string | null
 }
 
-const MIGRATION_HINT = 'Run the latest migrations (0005–0008) in the Supabase SQL editor to enable this feature'
+const MIGRATION_HINT = 'Run the latest migration (0010_costumizer_pro.sql) in the Supabase SQL editor to enable this feature'
 
 export function CosplayDetail(props: CosplayDetailProps) {
   const router = useRouter()
@@ -66,6 +72,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [steps, setSteps] = useState(props.initialSteps)
   const [cosplayPhotos, setCosplayPhotos] = useState(props.initialCosplayPhotos)
   const [itemPhotos, setItemPhotos] = useState(props.initialItemPhotos)
+  const [wipPhotos, setWipPhotos] = useState(props.initialWipPhotos)
+  const [wardrobeItems, setWardrobeItems] = useState(props.initialWardrobeItems)
   const [fixes, setFixes] = useState(props.initialFixes)
   const [tasks, setTasks] = useState(props.initialTasks)
   const [logs, setLogs] = useState(props.initialLogs)
@@ -75,6 +83,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [itemGroupBy, setItemGroupBy] = useState<ItemGroupBy>('category')
   const [budgetOpen, setBudgetOpen] = useState(false)
   const [budgetDismissed, setBudgetDismissed] = useState(false)
+  const [shareOpen, setShareOpen] = useState(false)
+  const [sharingBusy, setSharingBusy] = useState(false)
   const { currency } = props
 
   const getPhotoUrl = useCallback((photo: { storage_path: string }) => refPhotoUrl(sb, photo.storage_path), [sb])
@@ -273,9 +283,16 @@ export function CosplayDetail(props: CosplayDetailProps) {
       setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
       if (patch.status === 'done' && item.status !== 'done') {
         void celebrate('small')
-        toast({ title: `${item.name} done!`, emoji: '⭐' })
+        toast({ title: `${item.name} done! Now reusable in your wardrobe ♻️`, emoji: '⭐' })
+        setWardrobeItems((prev) => {
+          if (prev.some((w) => w.id === saved.id)) return prev
+          return [{ ...saved, source_cosplay_name: cosplay.character_name, source_cosplay_series: cosplay.series, source_photo_path: photosByItem[saved.id]?.[0]?.storage_path ?? null }, ...prev]
+        })
         void afterChange()
       } else if (patch.status !== undefined || patch.mode !== undefined) {
+        if (patch.status && patch.status !== 'done') {
+          setWardrobeItems((prev) => prev.filter((w) => w.id !== saved.id))
+        }
         if (item.status === 'done') void afterChange()
       }
     } catch {
@@ -513,6 +530,64 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try { await deleteTimeLog(sb, log.id); void afterChange() } catch { setLogs(before); fail('delete that log') }
   }
 
+  // ----- WIP progress photos -----
+  async function handleAddWipPhoto(input: { file: File; caption: string | null; taken_on: string; item_id: string | null }) {
+    try {
+      const created = await addWipPhoto(sb, {
+        cosplay_id: cosplay.id,
+        ...input,
+        position: nextPosition(wipPhotos),
+      })
+      setWipPhotos((prev) => [created, ...prev])
+      toast({ title: 'WIP photo logged!', emoji: '📷' })
+    } catch (err) {
+      fail('upload that WIP photo', err)
+    }
+  }
+
+  async function handleDeleteWipPhoto(photo: WipPhoto) {
+    const before = wipPhotos
+    setWipPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+    try {
+      await deleteWipPhoto(sb, photo)
+    } catch (err) {
+      setWipPhotos(before)
+      fail('delete that WIP photo', err)
+    }
+  }
+
+  // ----- public sharing -----
+  async function enableSharing() {
+    setSharingBusy(true)
+    try {
+      const token = cosplay.share_token || generateShareToken()
+      const saved = await updateCosplay(sb, cosplay.id, { share_token: token })
+      setCosplay(saved)
+      toast({ title: 'Share link ready!', emoji: '🔗' })
+    } catch (err) {
+      fail('enable sharing', err)
+    } finally {
+      setSharingBusy(false)
+    }
+  }
+
+  async function disableSharing() {
+    setSharingBusy(true)
+    try {
+      const saved = await updateCosplay(sb, cosplay.id, { share_token: null })
+      setCosplay(saved)
+      toast({ title: 'Share link turned off', emoji: '🔒' })
+    } catch (err) {
+      fail('disable sharing', err)
+    } finally {
+      setSharingBusy(false)
+    }
+  }
+
+  const shareUrl = cosplay.share_token && typeof window !== 'undefined'
+    ? `${window.location.origin}/share/cosplay/${cosplay.share_token}`
+    : cosplay.share_token ? `/share/cosplay/${cosplay.share_token}` : null
+
   // ----- events -----
   async function assign(eventId: string, plannedDay: string | null = null) {
     try {
@@ -543,6 +618,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
         onToggleFavourite={() => togglePatch({ is_favourite: !cosplay.is_favourite }, 'update favourite')}
         onSetBudget={() => setBudgetOpen(true)}
         onToggleArchive={() => togglePatch({ is_archived: !cosplay.is_archived }, 'update archive')}
+        onToggleShare={() => setShareOpen(true)}
         onSaved={setCosplay}
         onDelete={removeCosplay}
         onCoverFile={changeCover}
@@ -585,7 +661,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
         <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Click an element’s name or photo to edit — drag the ⠿ handles to reorder within a category.</p>
         <details className="mb-5 rounded-2xl bg-lilac/15 p-4" open={items.length === 0}>
           <summary className="font-display cursor-pointer text-lg font-semibold">Add an element ➕</summary>
-          <div className="mt-3"><AddItemForm currency={currency} onSubmit={addItem} /></div>
+          <div className="mt-3">
+            <AddItemForm
+              currency={currency}
+              wardrobeItems={wardrobeItems}
+              getPhotoUrl={getPhotoUrl}
+              onSubmit={addItem}
+            />
+          </div>
         </details>
         <ItemList
           items={items} groupBy={itemGroupBy} categoryOrder={cosplay.category_order} currency={currency}
@@ -609,6 +692,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
         />
       )}
 
+      <WipTimeline
+        photos={wipPhotos}
+        items={items}
+        getUrl={getPhotoUrl}
+        onAdd={handleAddWipPhoto}
+        onDelete={handleDeleteWipPhoto}
+      />
+
       <div className="grid gap-6 lg:grid-cols-2">
         <TaskChecklist tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={removeTask} />
         <div className="flex flex-col gap-6">
@@ -621,6 +712,58 @@ export function CosplayDetail(props: CosplayDetailProps) {
 
       <Modal open={!!editingItem} onClose={() => setEditingItem(null)} title="Edit element">
         {editingItem && <AddItemForm key={editingItem.id} currency={currency} initial={editingItem} onSubmit={saveItemEdit} onCancel={() => setEditingItem(null)} />}
+      </Modal>
+
+      <Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share cosplay 🔗">
+        {cosplay.share_token && shareUrl ? (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink/75">
+              Anyone with this read-only link can view your progress, elements, reference gallery, and WIP photos (your private notes, email, and prices stay hidden).
+            </p>
+            <div className="flex gap-2">
+              <input
+                readOnly
+                value={shareUrl}
+                aria-label="Public share URL"
+                className="min-w-0 flex-1 rounded-2xl border-2 border-ink/15 bg-white px-3 py-2 text-sm"
+              />
+              <Button
+                size="sm"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(shareUrl)
+                  toast({ title: 'Link copied!', emoji: '📋' })
+                }}
+              >
+                Copy
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center rounded-full bg-lilac/30 px-4 py-2 text-sm font-semibold hover:bg-lilac/50"
+              >
+                Preview public page ↗
+              </a>
+              <Button variant="danger" size="sm" disabled={sharingBusy} onClick={() => void disableSharing()}>
+                {sharingBusy ? 'Updating…' : 'Turn off sharing 🔒'}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-ink/75">
+              Create a public read-only showcase link for Discord, Instagram, or group cosplay teammates!
+            </p>
+            <div className="flex gap-2">
+              <Button disabled={sharingBusy} onClick={() => void enableSharing()}>
+                {sharingBusy ? 'Creating link…' : 'Create public share link ✨'}
+              </Button>
+              <Button variant="ghost" onClick={() => setShareOpen(false)}>Cancel</Button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   )

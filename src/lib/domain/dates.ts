@@ -130,3 +130,51 @@ export function validateFinishDate(
   if (finish > todayLocal(now)) return "Finish date can't be in the future"
   return null
 }
+
+export type CrunchLevel = 'calm' | 'busy' | 'crunch'
+
+export interface CrunchPace {
+  remaining: number
+  daysLeft: number
+  perWeek: number
+  level: CrunchLevel
+  label: string
+}
+
+/**
+ * Con-crunch pace helper: tells you how many elements per week you need to finish
+ * before the deadline/event so you spot crunch early.
+ */
+export function crunchPace(
+  remainingItems: number,
+  deadline: string | null,
+  status: CosplayStatus,
+  now: Date = new Date(),
+): CrunchPace | null {
+  if (!deadline || status === 'completed' || remainingItems <= 0) return null
+  const daysLeft = daysUntil(deadline, now)
+  if (daysLeft <= 0) {
+    return {
+      remaining: remainingItems,
+      daysLeft,
+      perWeek: remainingItems * 7,
+      level: 'crunch',
+      label: `🔥 ${remainingItems} left · crunch time!`,
+    }
+  }
+  const weeks = Math.max(daysLeft / 7, 1 / 7)
+  const perWeek = Math.round((remainingItems / weeks) * 10) / 10
+  const level: CrunchLevel =
+    daysLeft <= 7 && remainingItems >= 2
+      ? 'crunch'
+      : perWeek >= 3.5
+        ? 'crunch'
+        : perWeek >= 1.5
+          ? 'busy'
+          : 'calm'
+  const paceStr = daysLeft < 7
+    ? `${remainingItems} left · ${daysLeft}d`
+    : `${remainingItems} left · ~${perWeek}/wk`
+  const icon = level === 'crunch' ? '🔥' : level === 'busy' ? '⚡' : '🌿'
+  return { remaining: remainingItems, daysLeft, perWeek, level, label: `${icon} ${paceStr}` }
+}

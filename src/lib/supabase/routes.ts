@@ -1,5 +1,5 @@
-export const PROTECTED_PREFIXES = ['/dashboard', '/cosplays', '/events', '/settings', '/welcome']
-export const AUTH_PATHS = ['/login', '/signup']
+export const PROTECTED_PREFIXES = ['/dashboard', '/cosplays', '/events', '/shopping', '/settings', '/welcome']
+export const AUTH_PATHS = ['/login', '/signup', '/forgot-password']
 
 function matches(pathname: string, base: string) {
   return pathname === base || pathname.startsWith(base + '/')

@@ -2,19 +2,21 @@ import Link from 'next/link'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
-import { LayoutDashboard, Shirt, CalendarHeart, Settings, LogOut } from 'lucide-react'
+import { LayoutDashboard, Shirt, ShoppingBag, CalendarHeart, Settings, LogOut } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
 import { getProfile } from '@/lib/data/profile'
 import { getUserStats } from '@/lib/data/stats'
 import { signOut } from '../(auth)/actions'
 import { ToastProvider } from '@/components/ui/Toast'
+import { ThemeToggle } from '@/components/ui/ThemeToggle'
 import { needsOnboarding } from '@/lib/domain/onboarding'
 import { CelebrationProvider } from '@/components/fun/CelebrationProvider'
 
 const NAV = [
   { href: '/cosplays', label: 'Cosplays', Icon: Shirt },
-  { href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
+  { href: '/shopping', label: 'Shop & Stash', Icon: ShoppingBag },
   { href: '/events', label: 'Events', Icon: CalendarHeart },
+  { href: '/dashboard', label: 'Dashboard', Icon: LayoutDashboard },
   { href: '/settings', label: 'Settings', Icon: Settings },
 ]
 
@@ -28,7 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <ToastProvider>
       <CelebrationProvider initialStats={stats} celebrations={profile.celebrations}>
-      <header className="sticky top-0 z-40 border-b-2 border-ink/10 bg-white/80 backdrop-blur">
+      <header className="app-chrome sticky top-0 z-40 border-b-2 border-ink/10 bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
           <Link href="/cosplays" className="font-display text-xl font-bold">Costumizer ✨</Link>
           <nav aria-label="Main" className="ml-4 hidden gap-1 md:flex">
@@ -36,8 +38,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
               <Link key={href} href={href} className="rounded-full px-3 py-1.5 font-display hover:bg-lilac/30">{label}</Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2">
             {profile.display_name && <span className="hidden text-sm sm:inline">{profile.display_name}</span>}
+            <ThemeToggle initialTheme={profile.theme} />
             <form action={signOut}>
               <button type="submit" className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm font-semibold hover:bg-lilac/30 focus-visible:outline-2 focus-visible:outline-ink">
                 <LogOut size={16} aria-hidden /> <span className="hidden sm:inline">Sign out</span><span className="sr-only sm:hidden">Sign out</span>
@@ -47,10 +50,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <div className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-6 md:pb-10">{children}</div>
-      <nav aria-label="Mobile" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t-2 border-ink/10 bg-white/95 md:hidden">
+      <nav aria-label="Mobile" className="app-chrome fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t-2 border-ink/10 bg-white/95 md:hidden">
         {NAV.map(({ href, label, Icon }) => (
-          <Link key={href} href={href} className="flex flex-col items-center gap-0.5 py-2 text-xs font-semibold">
-            <Icon size={20} aria-hidden />{label}
+          <Link key={href} href={href} className="flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold">
+            <Icon size={19} aria-hidden />{label}
           </Link>
         ))}
       </nav>

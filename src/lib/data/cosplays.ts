@@ -13,15 +13,21 @@ export type CosplayInput = {
 }
 
 export type CosplayPatch = Partial<
-  CosplayInput & Pick<Cosplay, 'status' | 'is_favourite' | 'is_archived' | 'started_at' | 'finished_at' | 'cover_image_path' | 'cover_frame' | 'category_order'>
+  CosplayInput & Pick<Cosplay, 'status' | 'is_favourite' | 'is_archived' | 'started_at' | 'finished_at' | 'cover_image_path' | 'cover_frame' | 'category_order' | 'share_token'>
 >
 
 export async function listCosplaySummaries(sb: SupabaseClient): Promise<CosplaySummary[]> {
   const primary = await sb
     .from('cosplays')
-    .select('*, items(price,quantity,status,item_steps(is_done)), time_logs(minutes), cosplay_events(event_id,planned_day,events(start_date))')
+    .select('*, items(price,estimated_price,shipping_cost,quantity,status,item_steps(is_done)), time_logs(minutes), cosplay_events(event_id,planned_day,events(start_date))')
     .order('updated_at', { ascending: false })
   if (!primary.error) return (primary.data ?? []).map((r) => toSummary(r as never))
+  // Graceful fallback if migration 0010 (estimated_price/shipping_cost) hasn't been applied yet.
+  const mid = await sb
+    .from('cosplays')
+    .select('*, items(price,quantity,status,item_steps(is_done)), time_logs(minutes), cosplay_events(event_id,planned_day,events(start_date))')
+    .order('updated_at', { ascending: false })
+  if (!mid.error) return (mid.data ?? []).map((r) => toSummary(r as never))
   // Graceful fallback if migration 0005 (item_steps) hasn't been applied yet.
   const fallback = await sb
     .from('cosplays')

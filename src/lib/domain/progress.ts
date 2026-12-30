@@ -1,11 +1,20 @@
 import type { CosplayStatus, Item, ItemStatus, TimeLog } from './types'
 
-type CostItem = Pick<Item, 'price' | 'quantity' | 'status'>
+type CostItem = Pick<Item, 'price' | 'quantity' | 'status' | 'estimated_price' | 'shipping_cost'>
 
 const cents = (x: number) => Math.round(x * 100) / 100
 
+export function itemShipping(i: Pick<Item, 'shipping_cost'>): number {
+  return i.shipping_cost ?? 0
+}
+
 export function itemCost(i: CostItem): number {
-  return (i.price ?? 0) * (i.quantity ?? 1)
+  return cents((i.price ?? 0) * (i.quantity ?? 1) + (i.shipping_cost ?? 0))
+}
+
+export function itemEstimatedCost(i: CostItem): number {
+  const unit = i.estimated_price ?? i.price ?? 0
+  return cents(unit * (i.quantity ?? 1) + (i.shipping_cost ?? 0))
 }
 
 /** Money spent: items that are ordered/being made or done. */
@@ -18,7 +27,11 @@ export function spent(items: CostItem[]): number {
 }
 
 export function estimatedTotal(items: CostItem[]): number {
-  return cents(items.reduce((sum, i) => sum + itemCost(i), 0))
+  return cents(items.reduce((sum, i) => sum + itemEstimatedCost(i), 0))
+}
+
+export function shippingTotal(items: Pick<Item, 'shipping_cost' | 'status'>[]): number {
+  return cents(items.reduce((sum, i) => sum + (i.shipping_cost ?? 0), 0))
 }
 
 type ProgressItem = Pick<Item, 'status'> & {

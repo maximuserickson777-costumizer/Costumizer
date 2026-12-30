@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from './dates'
+import { crunchPace, deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from './dates'
 
 const now = new Date(2026, 11, 16, 15, 30) // 2026-12-16 15:30 local
 
@@ -88,5 +88,14 @@ describe('effectiveDeadline', () => {
       { start_date: '2026-12-20', planned_day: '2026-12-21' },
     ]
     expect(effectiveDeadline(null, links, now)).toBe('2026-12-21')
+  })
+
+  it('computes con crunch pace levels', () => {
+    expect(crunchPace(0, '2026-12-25', 'in_progress', now)).toBeNull()
+    expect(crunchPace(3, '2026-12-25', 'completed', now)).toBeNull()
+    expect(crunchPace(2, '2027-01-20', 'in_progress', now)?.level).toBe('calm')
+    expect(crunchPace(5, '2026-12-30', 'in_progress', now)?.level).toBe('busy')
+    expect(crunchPace(5, '2026-12-20', 'in_progress', now)?.level).toBe('crunch')
+    expect(crunchPace(2, '2026-12-15', 'in_progress', now)?.level).toBe('crunch')
   })
 })

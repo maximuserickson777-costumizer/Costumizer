@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useId, useMemo, useState, type DragEvent } from 'react'
-import { Archive, ArchiveRestore, Crop, Pencil, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, BookOpen, Crop, Link2, Pencil, Share2, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ImageFrameModal } from '@/components/ui/ImageFrameModal'
 import { ImageLightbox } from '@/components/ui/ImageLightbox'
@@ -11,9 +11,9 @@ import { Modal } from '@/components/ui/Modal'
 import { ProgressRing } from '@/components/ui/ProgressRing'
 import { useToday } from '@/components/ui/useToday'
 import { validateCoverFile } from '@/lib/data/cosplay-helpers'
-import { deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
+import { crunchPace, deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent, validateFinishDate, validateStartDate } from '@/lib/domain/dates'
 import {
-  budgetRemaining, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, spent, todayLocal,
+  budgetRemaining, estimatedTotal, formatMinutes, formatMoney, minutesSpent, progressPercent, shippingTotal, spent, todayLocal,
 } from '@/lib/domain/progress'
 import type { Cosplay, EventDeadlineLink, ImageFrame, Item, ItemStep, TimeLog } from '@/lib/domain/types'
 import { CosplayCover } from './CosplayCover'
@@ -23,7 +23,7 @@ import { STATUS_LABELS } from './CosplayCard'
 export type CosplayHeaderProps = {
   cosplay: Cosplay
   coverUrl: string | null
-  items: Pick<Item, 'id' | 'mode' | 'price' | 'quantity' | 'status'>[]
+  items: Pick<Item, 'id' | 'mode' | 'price' | 'estimated_price' | 'shipping_cost' | 'quantity' | 'status'>[]
   stepsByItem: Record<string, ItemStep[]>
   logs: Pick<TimeLog, 'minutes'>[]
   eventDeadlines?: EventDeadlineLink[]
@@ -37,6 +37,7 @@ export type CosplayHeaderProps = {
   onToggleFavourite: () => void
   onSetBudget: () => void
   onToggleArchive: () => void
+  onToggleShare: () => Promise<void> | void
   onSaved: (c: Cosplay) => void
   onDelete: () => Promise<void> | void
   onCoverFile: (file: File, frame: ImageFrame) => Promise<void> | void
@@ -67,6 +68,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   const pct = progressPercent(p.items, c.status, p.stepsByItem)
   const total = spent(p.items)
   const est = estimatedTotal(p.items)
+  const ship = shippingTotal(p.items)
   const left = budgetRemaining(c.budget, total)
   const totalMins = minutesSpent(p.logs)
   // Day/hour counters depend on the viewer's local clock, so render after hydration only.
@@ -76,6 +78,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   const countdown = today ? deadlineLabel(resolvedDeadline, c.status) : null
   const elapsed = today ? elapsedLabel(c.started_at, c.finished_at, c.status) : null
   const doneCount = p.items.filter((i) => i.status === 'done').length
+  const pace = today ? crunchPace(p.items.length - doneCount, resolvedDeadline, c.status) : null
   const buyItems = p.items.filter((i) => i.mode === 'buy')
   const makeItems = p.items.filter((i) => i.mode === 'make')
   const buyDone = buyItems.filter((i) => i.status === 'done').length
@@ -221,6 +224,15 @@ export function CosplayHeader(p: CosplayHeaderProps) {
             <Button variant="ghost" size="sm" onClick={p.onToggleArchive}>
               {c.is_archived ? <ArchiveRestore size={16} aria-hidden /> : <Archive size={16} aria-hidden />} {c.is_archived ? 'Unarchive' : 'Archive'}
             </Button>
+            <Button variant="ghost" size="sm" onClick={p.onToggleShare}>
+              {c.share_token ? <Link2 size={16} aria-hidden /> : <Share2 size={16} aria-hidden />} {c.share_token ? 'Shared link' : 'Share'}
+            </Button>
+            <Link
+              href={`/cosplays/${c.id}/build-book`}
+              className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-semibold hover:bg-lilac/30 focus-visible:outline-2 focus-visible:outline-ink"
+            >
+              <BookOpen size={16} aria-hidden /> Build Book
+            </Link>
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}><Pencil size={16} aria-hidden /> Edit</Button>
             <Button variant="danger" size="sm" onClick={() => setConfirming(true)}><Trash2 size={16} aria-hidden /> Delete</Button>
           </div>
@@ -289,6 +301,11 @@ export function CosplayHeader(p: CosplayHeaderProps) {
           {countdown && (
             <span className={`rounded-full px-3 py-1 ${urgent ? 'bg-red-100 text-red-700' : 'bg-sky/30'}`}>📅 {countdown}</span>
           )}
+          {pace && (
+            <span className={`rounded-full px-3 py-1 ${pace.level === 'crunch' ? 'bg-red-100 text-red-700' : pace.level === 'busy' ? 'bg-butter/70' : 'bg-mint/45'}`}>
+              {pace.label}
+            </span>
+          )}
           <span className="rounded-full bg-lilac/25 px-3 py-1">⏱️ {formatMinutes(totalMins)}</span>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/70">
@@ -298,6 +315,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
               {c.budget !== null && <> of {formatMoney(c.budget, p.currency)}</>}
               {left !== null && <> · <span className={left < 0 ? 'font-semibold text-red-600' : ''}>{left >= 0 ? `${formatMoney(left, p.currency)} left` : `${formatMoney(-left, p.currency)} over`}</span></>}
               {est > 0 && <> · est. {formatMoney(est, p.currency)}</>}
+              {ship > 0 && <> (incl. {formatMoney(ship, p.currency)} ship)</>}
             </span>
           )}
           {c.budget === null && (
