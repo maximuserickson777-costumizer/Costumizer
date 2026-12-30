@@ -7,7 +7,7 @@ import { isMissingSchemaError } from '@/lib/data/errors'
 import { updateProfile } from '@/lib/data/profile'
 import { createClient } from '@/lib/supabase/client'
 
-export const VIEW_KEY = 'cosplanner.view'
+export const VIEW_KEY = 'costumizer.view'
 export const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'JPY', 'NZD', 'MXN']
 
 export interface PreferencesValues {

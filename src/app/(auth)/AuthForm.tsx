@@ -21,7 +21,7 @@ export function AuthForm({ mode, action, next, notice }: Props) {
     <main className="flex min-h-screen items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <p className="text-center text-4xl" aria-hidden>{login ? '🧵' : '🪄'}</p>
-        <h1 className="font-display mb-1 text-center text-3xl">{login ? 'Welcome back!' : 'Join Cosplanner ✨'}</h1>
+        <h1 className="font-display mb-1 text-center text-3xl">{login ? 'Welcome back!' : 'Join Costumizer ✨'}</h1>
         <p className="mb-4 text-center text-sm">{login ? 'Your costumes missed you.' : 'Let’s start stitching your next big build.'}</p>
         <form action={formAction} className="flex flex-col gap-3">
           {next && <input type="hidden" name="next" value={next} />}

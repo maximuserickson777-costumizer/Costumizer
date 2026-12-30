@@ -10,7 +10,7 @@ export default async function Home() {
     <main className="flex flex-1 items-center justify-center p-6">
       <section className="sticker max-w-md p-10 text-center">
         <p className="text-4xl" aria-hidden>✨🧵✨</p>
-        <h1 className="font-display mt-3 text-4xl font-semibold">Cosplanner</h1>
+        <h1 className="font-display mt-3 text-4xl font-semibold">Costumizer</h1>
         <p className="mt-2 text-lg">plan it, build it, wear it ✨</p>
         <div className="mt-8 flex justify-center gap-3">
           <Link

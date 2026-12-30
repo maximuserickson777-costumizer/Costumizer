@@ -52,7 +52,7 @@ export function insertLog<T extends { logged_on: string }>(logs: T[], log: T): T
 }
 
 // ---------- Timer ----------
-export const TIMER_KEY = 'cosplanner.timer'
+export const TIMER_KEY = 'costumizer.timer'
 export type TimerState = { cosplayId: string; startedAt: number; itemId?: string | null }
 
 export function parseTimer(raw: string | null): TimerState | null {

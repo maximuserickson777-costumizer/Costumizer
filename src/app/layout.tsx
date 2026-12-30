@@ -13,7 +13,7 @@ const nunito = Nunito({
 });
 
 export const metadata: Metadata = {
-  title: "Cosplanner",
+  title: "Costumizer",
   description: "Plan it, build it, wear it — a whimsical cosplay planner.",
 };
 

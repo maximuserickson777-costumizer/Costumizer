@@ -16,7 +16,7 @@ import type { CosplaySummary } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { VIEW_KEY } from '@/components/settings/PreferencesForm'
 
-const LIST_KEY = 'cosplanner.list'
+const LIST_KEY = 'costumizer.list'
 
 export default function CosplaysPage() {
   const sb = useMemo(() => createClient(), [])

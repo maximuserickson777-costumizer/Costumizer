@@ -1,4 +1,4 @@
--- Cosplanner schema + RLS. Safe to re-run.
+-- Costumizer schema + RLS. Safe to re-run.
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users on delete cascade,

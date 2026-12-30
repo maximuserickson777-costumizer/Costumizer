@@ -1,4 +1,4 @@
-# 🧵✨ Cosplanner
+# 🧵✨ Costumizer
 
 A whimsical, multi-user planner for tracking cosplay builds. Start a cosplay, add a cover picture, list the **elements** you need to buy or make, tick off **tasks**, watch your budget and progress, log time, and assign costumes to upcoming **events**. Finishing things earns XP, levels, badges and confetti. 🎉
 

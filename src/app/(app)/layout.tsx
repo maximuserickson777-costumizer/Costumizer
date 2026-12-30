@@ -30,7 +30,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       <CelebrationProvider initialStats={stats} celebrations={profile.celebrations}>
       <header className="sticky top-0 z-40 border-b-2 border-ink/10 bg-white/80 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-          <Link href="/cosplays" className="font-display text-xl font-bold">Cosplanner ✨</Link>
+          <Link href="/cosplays" className="font-display text-xl font-bold">Costumizer ✨</Link>
           <nav aria-label="Main" className="ml-4 hidden gap-1 md:flex">
             {NAV.map(({ href, label }) => (
               <Link key={href} href={href} className="rounded-full px-3 py-1.5 font-display hover:bg-lilac/30">{label}</Link>

@@ -18,7 +18,7 @@ export type TimeTrackerProps = {
   onDelete: (log: TimeLog) => void
 }
 
-const TIMER_EVENT = 'cosplanner:timer'
+const TIMER_EVENT = 'costumizer:timer'
 const subscribe = (cb: () => void) => {
   window.addEventListener('storage', cb)
   window.addEventListener(TIMER_EVENT, cb)
