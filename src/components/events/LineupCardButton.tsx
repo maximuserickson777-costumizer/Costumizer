@@ -8,7 +8,7 @@ import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { formatEventDates } from '@/lib/domain/events'
 import { normalizeFrame } from '@/lib/domain/image-frame'
-import { formatMinutes, minutesSpent, progressPercent } from '@/lib/domain/progress'
+import { formatMinutes, minutesSpent } from '@/lib/domain/progress'
 import type { ConEvent, CosplaySummary, ImageFrame } from '@/lib/domain/types'
 
 type CardTheme = 'wrapped' | 'pastel' | 'editorial'
@@ -180,10 +180,6 @@ export function LineupCardButton({
     () => cosplays.reduce((sum, c) => sum + minutesSpent(c.time_logs), 0),
     [cosplays],
   )
-  const avgPct = useMemo(() => {
-    if (cosplays.length === 0) return 0
-    return Math.round(cosplays.reduce((sum, c) => sum + progressPercent(c.items, c.status), 0) / cosplays.length)
-  }, [cosplays])
 
   const renderCard = useCallback(async (canvas: HTMLCanvasElement) => {
     setRendering(true)
@@ -276,7 +272,7 @@ export function LineupCardButton({
       const pills = [
         `${cosplays.length} COSPLAY${cosplays.length === 1 ? '' : 'S'}`,
         ...(totalMinutes > 0 ? [`⏱️ ${formatMinutes(totalMinutes).toUpperCase()} BUILT`] : []),
-        mode === 'before' ? `${avgPct}% READY` : `✨ CON COMPLETE`,
+        ...(mode === 'after' ? ['✨ CON COMPLETE'] : []),
       ]
       let pillX = 64
       ctx.font = '800 20px ui-sans-serif, system-ui, sans-serif'
@@ -440,25 +436,10 @@ export function LineupCardButton({
         ctx.font = '800 30px ui-rounded, system-ui, sans-serif'
         ctx.fillText(truncateText(ctx, c.character_name, cardW - 36), x + 20, textY)
 
-        const pct = progressPercent(c.items, c.status)
-        const subline = mode === 'after'
-          ? [c.series, c.variant].filter(Boolean).join(' · ') || 'Worn at ' + event.name
-          : [c.series, `${pct}% ready`].filter(Boolean).join(' · ')
+        const subline = [c.series, c.variant].filter(Boolean).join(' · ') || (mode === 'after' ? `Worn at ${event.name}` : event.name)
         ctx.fillStyle = t.muted
         ctx.font = '600 21px ui-sans-serif, system-ui, sans-serif'
         ctx.fillText(truncateText(ctx, subline, cardW - 36), x + 20, textY + 32)
-
-        // Mini progress bar on Before-Con cards
-        if (mode === 'before') {
-          const barY = y + cardH - 22
-          const barW = cardW - 40
-          ctx.fillStyle = theme === 'wrapped' ? 'rgba(255,255,255,0.16)' : 'rgba(59,47,92,0.12)'
-          roundRect(ctx, x + 20, barY, barW, 8, 4)
-          ctx.fill()
-          ctx.fillStyle = accent
-          roundRect(ctx, x + 20, barY, Math.max(8, barW * (pct / 100)), 8, 4)
-          ctx.fill()
-        }
         ctx.restore()
       })
 
@@ -471,7 +452,7 @@ export function LineupCardButton({
     } finally {
       setRendering(false)
     }
-  }, [theme, mode, afterLayout, event, cosplays, planned, wornUrls, getCoverUrl, totalMinutes, avgPct])
+  }, [theme, mode, afterLayout, event, cosplays, planned, wornUrls, getCoverUrl, totalMinutes])
 
   useEffect(() => {
     if (!open || !canvasRef.current) return

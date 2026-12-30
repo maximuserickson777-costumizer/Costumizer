@@ -44,7 +44,6 @@ export default async function SharedEventPage({ params }: { params: Promise<{ to
         ) : (
           <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {data.cosplays.map((c, idx) => {
-              const pct = c.status === 'completed' ? 100 : c.items_total > 0 ? Math.round((c.items_done / c.items_total) * 100) : 0
               const content = (
                 <article className="sticker flex h-full flex-col overflow-hidden" style={c.color ? { borderColor: c.color } : undefined}>
                   <div className="relative aspect-square w-full overflow-hidden">
@@ -55,18 +54,9 @@ export default async function SharedEventPage({ params }: { params: Promise<{ to
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-1 flex-col gap-2 p-4">
+                  <div className="flex flex-1 flex-col gap-1 p-4">
                     <h3 className="font-display text-lg font-semibold">{c.character_name}</h3>
                     <p className="text-xs text-ink/70">{[c.series, c.variant].filter(Boolean).join(' · ') || 'Cosplay'}</p>
-                    <div className="mt-auto">
-                      <div className="mb-1 flex justify-between text-xs font-bold">
-                        <span>Progress</span>
-                        <span>{pct}%</span>
-                      </div>
-                      <div className="h-2.5 overflow-hidden rounded-full bg-ink/10">
-                        <div className="h-full rounded-full" style={{ width: `${pct}%`, background: c.color ?? 'var(--color-candy)' }} />
-                      </div>
-                    </div>
                   </div>
                 </article>
               )
