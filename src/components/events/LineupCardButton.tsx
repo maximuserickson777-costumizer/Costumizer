@@ -1,14 +1,13 @@
 'use client'
 /* eslint-disable @next/next/no-img-element */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Download, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { formatEventDates } from '@/lib/domain/events'
 import { normalizeFrame } from '@/lib/domain/image-frame'
-import { formatMinutes, minutesSpent } from '@/lib/domain/progress'
 import type { ConEvent, CosplaySummary, ImageFrame } from '@/lib/domain/types'
 
 type CardTheme = 'wrapped' | 'pastel' | 'editorial'
@@ -176,11 +175,6 @@ export function LineupCardButton({
   const [rendering, setRendering] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
-  const totalMinutes = useMemo(
-    () => cosplays.reduce((sum, c) => sum + minutesSpent(c.time_logs), 0),
-    [cosplays],
-  )
-
   const renderCard = useCallback(async (canvas: HTMLCanvasElement) => {
     setRendering(true)
     try {
@@ -271,7 +265,6 @@ export function LineupCardButton({
       // Wrapped stat pills row
       const pills = [
         `${cosplays.length} COSPLAY${cosplays.length === 1 ? '' : 'S'}`,
-        ...(totalMinutes > 0 ? [`⏱️ ${formatMinutes(totalMinutes).toUpperCase()} BUILT`] : []),
         ...(mode === 'after' ? ['✨ CON COMPLETE'] : []),
       ]
       let pillX = 64
@@ -452,7 +445,7 @@ export function LineupCardButton({
     } finally {
       setRendering(false)
     }
-  }, [theme, mode, afterLayout, event, cosplays, planned, wornUrls, getCoverUrl, totalMinutes])
+  }, [theme, mode, afterLayout, event, cosplays, planned, wornUrls, getCoverUrl])
 
   useEffect(() => {
     if (!open || !canvasRef.current) return
