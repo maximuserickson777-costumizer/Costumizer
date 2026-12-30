@@ -28,6 +28,8 @@ export async function exportAllUserData(sb: SupabaseClient) {
     cosplay_photos,
     item_photos,
     wip_photos,
+    photoshoots,
+    photoshoot_photos,
   ] = await Promise.all([
     safeSelect(sb, 'profiles'),
     safeSelect(sb, 'cosplays'),
@@ -42,6 +44,8 @@ export async function exportAllUserData(sb: SupabaseClient) {
     safeSelect(sb, 'cosplay_photos'),
     safeSelect(sb, 'item_photos'),
     safeSelect(sb, 'wip_photos'),
+    safeSelect(sb, 'photoshoots'),
+    safeSelect(sb, 'photoshoot_photos'),
   ])
 
   return {
@@ -61,5 +65,7 @@ export async function exportAllUserData(sb: SupabaseClient) {
     cosplay_photos,
     item_photos,
     wip_photos,
+    photoshoots,
+    photoshoot_photos,
   }
 }

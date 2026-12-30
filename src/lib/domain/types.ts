@@ -216,6 +216,35 @@ export interface EventPackingItem {
   created_at: string | null
 }
 
+export interface PhotoshootPhoto {
+  id: string
+  user_id: string
+  photoshoot_id: string
+  storage_path: string
+  position: number
+  frame?: ImageFrame | null
+  created_at: string | null
+}
+
+export interface Photoshoot {
+  id: string
+  user_id: string
+  cosplay_id: string | null
+  title: string
+  location: string | null
+  shoot_date: string | null
+  photographer: string | null
+  notes: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface PhotoshootWithPhotos extends Photoshoot {
+  photos: PhotoshootPhoto[]
+  cosplay_name?: string | null
+  cosplay_series?: string | null
+}
+
 export interface SharedCosplay {
   character_name: string
   series: string | null

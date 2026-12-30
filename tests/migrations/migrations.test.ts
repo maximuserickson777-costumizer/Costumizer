@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
-const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql', '0010_costumizer_pro.sql', '0011_worn_photos.sql']
+const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql', '0010_costumizer_pro.sql', '0011_worn_photos.sql', '0012_photoshoots.sql']
 
 let db: PGlite
 
@@ -262,6 +262,22 @@ describe('row level security', () => {
     expect(se.rows[0].data?.cosplays).toHaveLength(1)
     const missing = await db.query<{ data: unknown }>(`select public.get_shared_cosplay('invalid_token_999') as data`)
     expect(missing.rows[0].data).toBeNull()
+    await db.exec('reset role')
+  })
+
+  it('enforces RLS on photoshoots and photoshoot_photos (0012)', async () => {
+    await db.exec('reset role')
+    const sA = '40000000-0000-0000-0000-0000000000a1'
+    const sB = '40000000-0000-0000-0000-0000000000b1'
+    await db.query(`insert into photoshoots (id, user_id, cosplay_id, title, location, shoot_date, photographer) values ($1, $2, $3, 'Forest Shoot', 'Park', '2027-05-01', 'Alex')`, [sA, A, cA])
+
+    await as(B)
+    expect((await db.query(`select * from photoshoots where id = $1`, [sA])).rows).toHaveLength(0)
+    await db.query(`insert into photoshoots (id, user_id, cosplay_id, title) values ($1, $2, $3, 'Studio Shoot')`, [sB, B, cB])
+    await expect(db.query(`insert into photoshoots (user_id, cosplay_id, title) values ($1, $2, 'Evil')`, [B, cA])).rejects.toThrow()
+
+    await db.query(`insert into photoshoot_photos (photoshoot_id, user_id, storage_path, position) values ($1, $2, 'b/s1.png', 0)`, [sB, B])
+    await expect(db.query(`insert into photoshoot_photos (photoshoot_id, user_id, storage_path, position) values ($1, $2, 'b/evil.png', 0)`, [sA, B])).rejects.toThrow()
     await db.exec('reset role')
   })
 })

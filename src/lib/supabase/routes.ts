@@ -1,4 +1,4 @@
-export const PROTECTED_PREFIXES = ['/dashboard', '/cosplays', '/events', '/shopping', '/settings', '/welcome']
+export const PROTECTED_PREFIXES = ['/dashboard', '/cosplays', '/events', '/photoshoots', '/shopping', '/settings', '/welcome']
 export const AUTH_PATHS = ['/login', '/signup', '/forgot-password']
 
 function matches(pathname: string, base: string) {

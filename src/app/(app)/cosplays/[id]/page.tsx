@@ -7,12 +7,13 @@ import { listCosplayFixes } from '@/lib/data/fixes'
 import { listSteps } from '@/lib/data/item-steps'
 import { listCompletedWardrobeItems, listItems } from '@/lib/data/items'
 import { listCosplayPhotos, listItemPhotos } from '@/lib/data/photos'
+import { listCosplayPhotoshoots } from '@/lib/data/photoshoots'
 import { getProfile } from '@/lib/data/profile'
 import { coverUrl } from '@/lib/data/storage'
 import { listTasks } from '@/lib/data/tasks'
 import { listTimeLogs } from '@/lib/data/time-logs'
 import { listWipPhotos } from '@/lib/data/wip-photos'
-import type { ConEvent, CosplayFix, CosplayPhoto, ItemPhoto, ItemStep, WardrobeItem, WipPhoto } from '@/lib/domain/types'
+import type { ConEvent, CosplayFix, CosplayPhoto, ItemPhoto, ItemStep, PhotoshootWithPhotos, WardrobeItem, WipPhoto } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/server'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -22,7 +23,7 @@ async function load(id: string) {
     const sb = await createClient()
     const cosplay = await getCosplay(sb, id)
     if (!cosplay) return { kind: 'missing' as const }
-    const [items, tasks, logs, profile, events, assigned, cosplayPhotos, wipPhotos, wardrobeItems, fixes] = await Promise.all([
+    const [items, tasks, logs, profile, events, assigned, cosplayPhotos, wipPhotos, wardrobeItems, fixes, photoshoots] = await Promise.all([
       listItems(sb, id),
       listTasks(sb, id),
       listTimeLogs(sb, id),
@@ -33,6 +34,7 @@ async function load(id: string) {
       listWipPhotos(sb, id).catch(() => [] as WipPhoto[]),
       listCompletedWardrobeItems(sb).catch(() => [] as WardrobeItem[]),
       listCosplayFixes(sb, id).catch(() => [] as CosplayFix[]),
+      listCosplayPhotoshoots(sb, id).catch(() => [] as PhotoshootWithPhotos[]),
     ])
     const itemIds = items.map((i) => i.id)
     const [steps, itemPhotos] = await Promise.all([
@@ -41,7 +43,7 @@ async function load(id: string) {
     ])
     return {
       kind: 'ok' as const,
-      cosplay, items, steps, cosplayPhotos, itemPhotos, wipPhotos, wardrobeItems, fixes, tasks, logs, profile, events, assigned,
+      cosplay, items, steps, cosplayPhotos, itemPhotos, wipPhotos, wardrobeItems, fixes, photoshoots, tasks, logs, profile, events, assigned,
       cover: coverUrl(sb, cosplay.cover_image_path),
     }
   } catch {
@@ -74,6 +76,7 @@ export default async function CosplayDetailPage({ params }: { params: Promise<{ 
       initialWipPhotos={data.wipPhotos}
       initialWardrobeItems={data.wardrobeItems}
       initialFixes={data.fixes}
+      initialPhotoshoots={data.photoshoots}
       initialTasks={data.tasks}
       initialLogs={data.logs}
       events={data.events}

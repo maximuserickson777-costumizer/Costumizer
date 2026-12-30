@@ -26,7 +26,7 @@ import { createTimeLog, deleteTimeLog } from '@/lib/data/time-logs'
 import { addWipPhoto, deleteWipPhoto } from '@/lib/data/wip-photos'
 import type { OrderUpdate } from '@/lib/domain/item-order'
 import type {
-  ConEvent, Cosplay, CosplayFix, CosplayPhoto, EventDeadlineLink, FixKind, ImageFrame, Item, ItemCategory, ItemPhoto, ItemStep, Task, TimeLog, WardrobeItem, WipPhoto,
+  ConEvent, Cosplay, CosplayFix, CosplayPhoto, EventDeadlineLink, FixKind, ImageFrame, Item, ItemCategory, ItemPhoto, ItemStep, PhotoshootWithPhotos, Task, TimeLog, WardrobeItem, WipPhoto,
 } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 import { shouldPromptBudget } from '@/lib/domain/budget'
@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/Button'
 import { AddItemForm, type ItemFormValues } from './AddItemForm'
 import { BudgetPrompt } from './BudgetPrompt'
 import { CosplayHeader } from './CosplayHeader'
+import { CosplayPhotoshoots } from './CosplayPhotoshoots'
 import { EventChips, type AssignedEventLink } from './EventChips'
 import { FixesUpgrades } from './FixesUpgrades'
 import { ItemList, type ItemGroupBy } from './ItemList'
@@ -51,6 +52,7 @@ export type CosplayDetailProps = {
   initialWipPhotos: WipPhoto[]
   initialWardrobeItems: WardrobeItem[]
   initialFixes: CosplayFix[]
+  initialPhotoshoots: PhotoshootWithPhotos[]
   initialTasks: Task[]
   initialLogs: TimeLog[]
   events: ConEvent[]
@@ -707,6 +709,8 @@ export function CosplayDetail(props: CosplayDetailProps) {
           <EventChips allEvents={props.events} assignedLinks={assigned} onAssign={assign} onUnassign={unassign} />
         </div>
       </div>
+
+      <CosplayPhotoshoots cosplayId={cosplay.id} shoots={props.initialPhotoshoots} getPhotoUrl={getPhotoUrl} />
 
       <BudgetPrompt open={budgetOpen} character={cosplay.character_name} currency={currency} onSave={saveBudget} onDismiss={dismissBudget} />
 
