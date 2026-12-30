@@ -3,17 +3,19 @@
 
 import Link from 'next/link'
 import { useCallback, useMemo, useState } from 'react'
-import { Check, ExternalLink, Recycle, Ruler, Search, ShoppingBag } from 'lucide-react'
+import { Check, ExternalLink, Plus, Recycle, RotateCcw, Ruler, Search, ShoppingBag } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { celebrate } from '@/components/fun/celebrate'
-import { updateItem } from '@/lib/data/items'
+import { createItem, updateItem } from '@/lib/data/items'
 import { refPhotoUrl } from '@/lib/data/photos'
+import { coverUrl } from '@/lib/data/storage'
 import { daysUntil, formatMoney, itemCost, itemEstimatedCost } from '@/lib/domain/progress'
 import {
   ITEM_CATEGORIES,
   type ItemCategory,
+  type ItemStatus,
   type Measurements,
   type ShoppingItem,
   type WardrobeItem,
@@ -21,9 +23,20 @@ import {
 import { safeHref } from '@/lib/safe-href'
 import { createClient } from '@/lib/supabase/client'
 
+export type CosplayOption = {
+  id: string
+  character_name: string
+  series: string | null
+  variant: string | null
+  color: string | null
+  cover_image_path: string | null
+  is_archived: boolean
+}
+
 export type ShoppingWardrobeHubProps = {
   initialShopping: ShoppingItem[]
   initialWardrobe: WardrobeItem[]
+  cosplays: CosplayOption[]
   currency: string
   measurements: Measurements | null
 }
@@ -46,6 +59,7 @@ const MEASUREMENT_LABELS: [keyof Measurements, string][] = [
 export function ShoppingWardrobeHub({
   initialShopping,
   initialWardrobe,
+  cosplays,
   currency,
   measurements,
 }: ShoppingWardrobeHubProps) {
@@ -55,17 +69,30 @@ export function ShoppingWardrobeHub({
   const [shopping, setShopping] = useState(initialShopping)
   const [wardrobe, setWardrobe] = useState(initialWardrobe)
   const [groupBy, setGroupBy] = useState<'store' | 'cosplay'>('store')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'in_progress'>('all')
+  const [statusFilter, setStatusFilter] = useState<'active' | 'todo' | 'in_progress' | 'done' | 'all'>('active')
   const [query, setQuery] = useState('')
   const [catFilter, setCatFilter] = useState<ItemCategory | 'all'>('all')
   const [sizesOpen, setSizesOpen] = useState(false)
+  const [lastCompleted, setLastCompleted] = useState<{ item: ShoppingItem; prevStatus: ItemStatus } | null>(null)
+
+  // Stash -> Add to cosplay modal state
+  const [assigningStash, setAssigningStash] = useState<WardrobeItem | null>(null)
+  const [cosplaySearch, setCosplaySearch] = useState('')
+  const [keepOriginalPrice, setKeepOriginalPrice] = useState(false)
+  const [addingToId, setAddingToId] = useState<string | null>(null)
 
   const getPhotoUrl = useCallback((path: string) => refPhotoUrl(sb, path), [sb])
+
+  const activeBuyCount = useMemo(() => shopping.filter((i) => i.status !== 'done').length, [shopping])
+  const completedBuyCount = useMemo(() => shopping.filter((i) => i.status === 'done').length, [shopping])
 
   const filteredShopping = useMemo(() => {
     const q = query.trim().toLowerCase()
     return shopping.filter((it) => {
-      if (statusFilter !== 'all' && it.status !== statusFilter) return false
+      if (statusFilter === 'active' && it.status === 'done') return false
+      if (statusFilter === 'todo' && it.status !== 'todo') return false
+      if (statusFilter === 'in_progress' && it.status !== 'in_progress') return false
+      if (statusFilter === 'done' && it.status !== 'done') return false
       if (catFilter !== 'all' && it.category !== catFilter) return false
       if (!q) return true
       return (
@@ -94,7 +121,7 @@ export function ShoppingWardrobeHub({
   }, [filteredShopping, groupBy])
 
   const totalRemaining = useMemo(
-    () => filteredShopping.reduce((sum, it) => sum + itemEstimatedCost(it), 0),
+    () => filteredShopping.filter((it) => it.status !== 'done').reduce((sum, it) => sum + itemEstimatedCost(it), 0),
     [filteredShopping],
   )
 
@@ -111,28 +138,94 @@ export function ShoppingWardrobeHub({
     })
   }, [wardrobe, catFilter, query])
 
-  async function markStatus(item: ShoppingItem, nextStatus: 'todo' | 'in_progress' | 'done') {
+  const filteredCosplays = useMemo(() => {
+    const q = cosplaySearch.trim().toLowerCase()
+    return cosplays.filter((c) => {
+      if (!q) return true
+      return (
+        c.character_name.toLowerCase().includes(q) ||
+        (c.series?.toLowerCase().includes(q) ?? false) ||
+        (c.variant?.toLowerCase().includes(q) ?? false)
+      )
+    })
+  }, [cosplays, cosplaySearch])
+
+  async function markStatus(item: ShoppingItem, nextStatus: ItemStatus) {
+    const prevStatus = item.status
     const prevShopping = shopping
-    if (nextStatus === 'done') {
-      setShopping((prev) => prev.filter((x) => x.id !== item.id))
-    } else {
-      setShopping((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: nextStatus } : x)))
-    }
+    setShopping((prev) => prev.map((x) => (x.id === item.id ? { ...x, status: nextStatus } : x)))
     try {
       const saved = await updateItem(sb, item.id, { status: nextStatus })
       if (nextStatus === 'done') {
+        setLastCompleted({ item, prevStatus })
         void celebrate('small')
-        toast({ title: `${item.name} got! Added to your reusable wardrobe ♻️`, emoji: '🛍️' })
-        setWardrobe((prev) => [
-          { ...saved, source_cosplay_name: item.cosplay_name, source_cosplay_series: item.cosplay_series, source_photo_path: null },
-          ...prev,
-        ])
+        toast({ title: `${item.name} marked Got it! (You can undo or toggle anytime)`, emoji: '🛍️' })
+        setWardrobe((prev) => {
+          if (prev.some((w) => w.id === saved.id)) return prev
+          return [
+            { ...saved, source_cosplay_name: item.cosplay_name, source_cosplay_series: item.cosplay_series, source_photo_path: null },
+            ...prev,
+          ]
+        })
       } else {
-        toast({ title: nextStatus === 'in_progress' ? 'Marked as ordered 📦' : 'Moved back to Need to buy', emoji: '✨' })
+        if (lastCompleted?.item.id === item.id) setLastCompleted(null)
+        if (prevStatus === 'done') {
+          setWardrobe((prev) => prev.filter((w) => w.id !== item.id))
+          toast({ title: `${item.name} moved back to ${nextStatus === 'in_progress' ? 'Ordered' : 'Need to buy'}`, emoji: '↩️' })
+        } else {
+          toast({ title: nextStatus === 'in_progress' ? 'Marked as ordered 📦' : 'Moved back to Need to buy', emoji: '✨' })
+        }
       }
     } catch {
       setShopping(prevShopping)
       toast({ title: "Couldn't update that item", emoji: '🙈' })
+    }
+  }
+
+  async function uncompleteStashItem(w: WardrobeItem) {
+    const prevWardrobe = wardrobe
+    setWardrobe((prev) => prev.filter((x) => x.id !== w.id))
+    setShopping((prev) => prev.map((x) => (x.id === w.id ? { ...x, status: 'todo' } : x)))
+    try {
+      await updateItem(sb, w.id, { status: 'todo' })
+      toast({ title: `${w.name} marked incomplete on ${w.source_cosplay_name}`, emoji: '↩️' })
+    } catch {
+      setWardrobe(prevWardrobe)
+      toast({ title: "Couldn't update that item", emoji: '🙈' })
+    }
+  }
+
+  async function addStashToCosplay(cosplay: CosplayOption) {
+    if (!assigningStash) return
+    setAddingToId(cosplay.id)
+    try {
+      const thumb = assigningStash.source_photo_path ? getPhotoUrl(assigningStash.source_photo_path) : assigningStash.image_url
+      await createItem(sb, {
+        cosplay_id: cosplay.id,
+        name: assigningStash.name,
+        mode: assigningStash.mode,
+        category: assigningStash.category,
+        quantity: assigningStash.quantity,
+        price: keepOriginalPrice ? assigningStash.price : 0,
+        estimated_price: null,
+        shipping_cost: null,
+        reused_from_item_id: assigningStash.reused_from_item_id ?? assigningStash.id,
+        expires_on: assigningStash.expires_on ?? null,
+        status: 'done',
+        url: assigningStash.url,
+        store: assigningStash.store,
+        image_url: thumb,
+        notes: assigningStash.notes
+          ? `${assigningStash.notes} (Reused from ${assigningStash.source_cosplay_name})`
+          : `Reused from ${assigningStash.source_cosplay_name}`,
+      })
+      toast({ title: `Added ${assigningStash.name} to ${cosplay.character_name}!`, emoji: '♻️' })
+      setAssigningStash(null)
+      setCosplaySearch('')
+    } catch {
+      toast({ title: "Couldn't add that item to the cosplay", emoji: '🙈' })
+    } finally {
+      setAddingToId(null)
     }
   }
 
@@ -161,7 +254,7 @@ export function ShoppingWardrobeHub({
               tab === 'shopping' ? 'bg-candy text-ink' : 'hover:bg-lilac/20'
             }`}
           >
-            <ShoppingBag size={16} aria-hidden /> To Buy ({shopping.length})
+            <ShoppingBag size={16} aria-hidden /> To Buy ({activeBuyCount})
           </button>
           <button
             type="button"
@@ -203,6 +296,30 @@ export function ShoppingWardrobeHub({
         )}
       </div>
 
+      {tab === 'shopping' && lastCompleted && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-mint bg-mint/25 px-4 py-2.5 text-sm">
+          <span>
+            ✅ Marked <strong>{lastCompleted.item.name}</strong> as Got it!
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void markStatus({ ...lastCompleted.item, status: 'done' }, lastCompleted.prevStatus)}
+            >
+              <RotateCcw size={14} aria-hidden /> Undo
+            </Button>
+            <button
+              type="button"
+              onClick={() => setLastCompleted(null)}
+              className="rounded-full px-2 py-1 text-xs font-semibold hover:bg-ink/10"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[210px] flex-1">
           <Search size={16} aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/50" />
@@ -224,11 +341,13 @@ export function ShoppingWardrobeHub({
           {ITEM_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
         {tab === 'shopping' && (
-          <div className="inline-flex overflow-hidden rounded-full border-2 border-ink/15 bg-white text-xs font-semibold">
+          <div className="inline-flex flex-wrap overflow-hidden rounded-full border-2 border-ink/15 bg-white text-xs font-semibold">
             {([
-              { id: 'all', label: 'All' },
+              { id: 'active', label: `Active (${activeBuyCount})` },
               { id: 'todo', label: 'Need to buy' },
               { id: 'in_progress', label: 'Ordered 📦' },
+              { id: 'done', label: `Got it! ✅ (${completedBuyCount})` },
+              { id: 'all', label: 'All' },
             ] as const).map((s) => (
               <button
                 key={s.id}
@@ -247,12 +366,21 @@ export function ShoppingWardrobeHub({
       {tab === 'shopping' ? (
         groupedShopping.length === 0 ? (
           <div className="sticker !transform-none flex flex-col items-center gap-3 p-10 text-center">
-            <span className="text-5xl" aria-hidden>🎉</span>
-            <h2 className="font-display text-2xl">Nothing left to buy!</h2>
+            <span className="text-5xl" aria-hidden>{statusFilter === 'done' ? '🛍️' : '🎉'}</span>
+            <h2 className="font-display text-2xl">
+              {statusFilter === 'done' ? 'No bought items yet' : 'Nothing left to buy!'}
+            </h2>
             <p className="max-w-md text-sm text-ink/70">
-              Any &ldquo;Buy&rdquo; element you add to an active cosplay will automatically show up here grouped by store so you can combine orders.
+              {completedBuyCount > 0 && statusFilter !== 'done'
+                ? 'All your active Buy items are checked off! Switch to the "Got it! ✅" filter anytime to review or uncheck them.'
+                : 'Any "Buy" element you add to an active cosplay will automatically show up here grouped by store so you can combine orders.'}
             </p>
-            <Link href="/cosplays"><Button>Go to cosplays 👗</Button></Link>
+            <div className="flex flex-wrap gap-2">
+              {completedBuyCount > 0 && statusFilter !== 'done' && (
+                <Button variant="secondary" onClick={() => setStatusFilter('done')}>View bought items ({completedBuyCount})</Button>
+              )}
+              <Link href="/cosplays"><Button>Go to cosplays 👗</Button></Link>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col gap-5">
@@ -271,21 +399,33 @@ export function ShoppingWardrobeHub({
                   <ul className="flex flex-col gap-2.5">
                     {groupItems.map((it) => {
                       const cost = it.price != null ? itemCost(it) : it.estimated_price != null ? itemEstimatedCost(it) : null
+                      const done = it.status === 'done'
                       const ordered = it.status === 'in_progress'
                       return (
-                        <li key={it.id} className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-ink/10 bg-white p-3">
+                        <li
+                          key={it.id}
+                          className={`flex flex-wrap items-center gap-3 rounded-2xl border-2 border-ink/10 bg-white p-3 ${done ? 'opacity-75' : ''}`}
+                        >
                           <button
                             type="button"
-                            onClick={() => void markStatus(it, 'done')}
-                            aria-label={`Mark ${it.name} bought`}
-                            title="Mark got it!"
-                            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 border-ink/30 bg-white hover:border-mint hover:bg-mint/40"
+                            onClick={() => void markStatus(it, done ? 'todo' : 'done')}
+                            aria-pressed={done}
+                            aria-label={done ? `Mark ${it.name} not bought yet` : `Mark ${it.name} bought`}
+                            title={done ? 'Uncheck — move back to Need to buy' : 'Mark got it!'}
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 transition ${
+                              done
+                                ? 'border-mint bg-mint text-ink hover:opacity-80'
+                                : 'border-ink/30 bg-white hover:border-mint hover:bg-mint/40'
+                            }`}
                           >
-                            <Check size={14} aria-hidden className="text-ink/50" />
+                            <Check size={14} strokeWidth={3} aria-hidden className={done ? 'text-ink' : 'text-ink/40'} />
                           </button>
                           <div className="min-w-0 flex-1 basis-48">
                             <div className="flex flex-wrap items-center gap-2">
-                              <Link href={`/cosplays/${it.cosplay_id}`} className="font-display text-base font-semibold hover:underline">
+                              <Link
+                                href={`/cosplays/${it.cosplay_id}`}
+                                className={`font-display text-base font-semibold hover:underline ${done ? 'line-through' : ''}`}
+                              >
                                 {it.name}
                               </Link>
                               <span className="rounded-full bg-ink/10 px-2 py-0.5 text-[11px] font-semibold">
@@ -299,15 +439,26 @@ export function ShoppingWardrobeHub({
                             </p>
                           </div>
                           <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => void markStatus(it, ordered ? 'todo' : 'in_progress')}
-                              className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                                ordered ? 'bg-sky/60' : 'bg-butter/70 hover:bg-butter'
-                              }`}
-                            >
-                              {ordered ? '📦 Ordered' : 'Need to buy'}
-                            </button>
+                            {done ? (
+                              <button
+                                type="button"
+                                onClick={() => void markStatus(it, 'todo')}
+                                className="inline-flex items-center gap-1 rounded-full bg-mint/55 px-3 py-1 text-xs font-bold hover:bg-butter/70"
+                                title="Click to move back to Need to buy"
+                              >
+                                <RotateCcw size={12} aria-hidden /> Undo Got it!
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void markStatus(it, ordered ? 'todo' : 'in_progress')}
+                                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                                  ordered ? 'bg-sky/60' : 'bg-butter/70 hover:bg-butter'
+                                }`}
+                              >
+                                {ordered ? '📦 Ordered' : 'Need to buy'}
+                              </button>
+                            )}
                             {safeHref(it.url) && (
                               <a
                                 href={safeHref(it.url)!}
@@ -343,37 +494,126 @@ export function ShoppingWardrobeHub({
             const thumb = w.source_photo_path ? getPhotoUrl(w.source_photo_path) : w.image_url
             const expDays = w.expires_on ? daysUntil(w.expires_on) : null
             return (
-              <li key={w.id} className="sticker !transform-none flex items-center gap-3 p-3.5">
-                {thumb && (
-                  <img src={thumb} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover" referrerPolicy="no-referrer" />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <Link href={`/cosplays/${w.cosplay_id}`} className="truncate font-display text-base font-semibold hover:underline">
-                      {w.name}
-                    </Link>
-                    {w.reused_from_item_id && (
-                      <span className="rounded-full bg-mint/45 px-2 py-0.5 text-[10px] font-bold">♻️ Reused</span>
-                    )}
+              <li key={w.id} className="sticker !transform-none flex flex-col gap-3 p-3.5">
+                <div className="flex items-center gap-3">
+                  {thumb && (
+                    <img src={thumb} alt="" className="h-14 w-14 shrink-0 rounded-2xl object-cover" referrerPolicy="no-referrer" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link href={`/cosplays/${w.cosplay_id}`} className="truncate font-display text-base font-semibold hover:underline">
+                        {w.name}
+                      </Link>
+                      {w.reused_from_item_id && (
+                        <span className="rounded-full bg-mint/45 px-2 py-0.5 text-[10px] font-bold">♻️ Reused</span>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-ink/70">
+                      {w.source_cosplay_name} · {ITEM_CATEGORIES.find((c) => c.value === w.category)?.label ?? w.category}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                      {w.price != null && <span className="rounded-full bg-lilac/20 px-2 py-0.5">{formatMoney(w.price, currency)}</span>}
+                      {w.store && <span className="rounded-full bg-ink/10 px-2 py-0.5">{w.store}</span>}
+                      {expDays !== null && (
+                        <span className={`rounded-full px-2 py-0.5 ${expDays < 0 ? 'bg-red-100 text-red-700' : expDays <= 30 ? 'bg-butter/70' : 'bg-mint/35'}`}>
+                          {expDays < 0 ? '⚠️ Expired' : `⏳ Exp ${w.expires_on}`}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <p className="truncate text-xs text-ink/70">
-                    {w.source_cosplay_name} · {ITEM_CATEGORIES.find((c) => c.value === w.category)?.label ?? w.category}
-                  </p>
-                  <div className="mt-1 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                    {w.price != null && <span className="rounded-full bg-lilac/20 px-2 py-0.5">{formatMoney(w.price, currency)}</span>}
-                    {w.store && <span className="rounded-full bg-ink/10 px-2 py-0.5">{w.store}</span>}
-                    {expDays !== null && (
-                      <span className={`rounded-full px-2 py-0.5 ${expDays < 0 ? 'bg-red-100 text-red-700' : expDays <= 30 ? 'bg-butter/70' : 'bg-mint/35'}`}>
-                        {expDays < 0 ? '⚠️ Expired' : `⏳ Exp ${w.expires_on}`}
-                      </span>
-                    )}
-                  </div>
+                </div>
+                <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-ink/10 pt-2.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => { setAssigningStash(w); setKeepOriginalPrice(false) }}
+                  >
+                    <Plus size={14} aria-hidden /> Add to cosplay
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={() => void uncompleteStashItem(w)}
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-ink/75 hover:bg-lilac/20"
+                    title="Move back to incomplete"
+                  >
+                    <RotateCcw size={13} aria-hidden /> Mark incomplete
+                  </button>
                 </div>
               </li>
             )
           })}
         </ul>
       )}
+
+      <Modal
+        open={!!assigningStash}
+        onClose={() => { setAssigningStash(null); setCosplaySearch('') }}
+        title={assigningStash ? `Add "${assigningStash.name}" to a cosplay ♻️` : 'Add to cosplay'}
+      >
+        {assigningStash && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-ink/75">
+              Pick a cosplay to add this completed item to. It will be added as already done and tagged <strong>♻️ Wardrobe</strong>.
+            </p>
+            <label className="inline-flex w-fit cursor-pointer items-center gap-2 text-xs font-semibold text-ink/75">
+              <input
+                type="checkbox"
+                checked={keepOriginalPrice}
+                onChange={(e) => setKeepOriginalPrice(e.target.checked)}
+                className="h-4 w-4 rounded accent-candy"
+              />
+              Count original price toward cosplay budget (unchecked = $0 already owned)
+            </label>
+            {cosplays.length > 4 && (
+              <input
+                type="search"
+                value={cosplaySearch}
+                onChange={(e) => setCosplaySearch(e.target.value)}
+                placeholder="Filter your cosplays…"
+                className="rounded-2xl border-2 border-ink/15 bg-white px-3 py-2 text-sm outline-none focus:border-lilac"
+              />
+            )}
+            {filteredCosplays.length === 0 ? (
+              <p className="py-4 text-center text-sm text-ink/60">No cosplays found — create one first!</p>
+            ) : (
+              <ul className="flex max-h-72 flex-col gap-2 overflow-y-auto pr-1">
+                {filteredCosplays.map((c) => {
+                  const thumb = coverUrl(sb, c.cover_image_path)
+                  return (
+                    <li key={c.id} className="flex items-center justify-between gap-3 rounded-2xl border-2 border-ink/10 bg-white p-2.5">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {thumb ? (
+                          <img src={thumb} alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+                        ) : (
+                          <span
+                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display font-bold text-ink"
+                            style={{ background: c.color ?? 'var(--color-lilac)' }}
+                          >
+                            {c.character_name.slice(0, 1).toUpperCase()}
+                          </span>
+                        )}
+                        <div className="min-w-0">
+                          <p className="truncate font-display text-sm font-semibold">{c.character_name}</p>
+                          <p className="truncate text-xs text-ink/65">
+                            {[c.series, c.variant].filter(Boolean).join(' · ') || 'Cosplay'}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        disabled={addingToId !== null}
+                        onClick={() => void addStashToCosplay(c)}
+                      >
+                        {addingToId === c.id ? 'Adding…' : '＋ Add'}
+                      </Button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <Modal open={sizesOpen} onClose={() => setSizesOpen(false)} title="My Measurements 📏">
         {measurements && MEASUREMENT_LABELS.some(([k]) => Boolean(measurements[k])) ? (

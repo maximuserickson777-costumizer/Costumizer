@@ -5,9 +5,9 @@ import { nextTrapIndex } from './focus'
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export type ModalProps = { open: boolean; onClose: () => void; title: string; children: ReactNode }
+export type ModalProps = { open: boolean; onClose: () => void; title: string; size?: 'md' | 'lg'; children: ReactNode }
 
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({ open, onClose, title, size = 'md', children }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null)
 
   const onCloseRef = useRef(onClose)
@@ -44,7 +44,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         aria-label={title}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="sticker !transform-none max-h-[90vh] w-full max-w-md overflow-auto p-6 outline-none"
+        className={`sticker !transform-none max-h-[90vh] w-full ${size === 'lg' ? 'max-w-2xl' : 'max-w-md'} overflow-auto p-6 outline-none`}
       >
         <h2 className="font-display mb-3 text-2xl">{title}</h2>
         {children}

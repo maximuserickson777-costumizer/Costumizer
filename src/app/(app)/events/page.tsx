@@ -1,13 +1,15 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import { DiscoverEvents } from '@/components/events/DiscoverEvents'
 import { EventCard } from '@/components/events/EventCard'
 import { EventForm } from '@/components/events/EventForm'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
 import { useToast } from '@/components/ui/Toast'
 import { listCosplaySummaries } from '@/lib/data/cosplays'
-import { listEvents, type EventWithCosplays } from '@/lib/data/events'
+import { listEvents, type EventInput, type EventWithCosplays } from '@/lib/data/events'
 import { splitEvents } from '@/lib/domain/events'
 import type { CosplaySummary } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
@@ -19,6 +21,8 @@ export default function EventsPage() {
   const [cosplays, setCosplays] = useState<CosplaySummary[]>([])
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
+  const [prefill, setPrefill] = useState<Partial<EventInput> | undefined>(undefined)
 
   async function load() {
     try {
@@ -49,7 +53,12 @@ export default function EventsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-display text-3xl font-semibold">Events 🎪</h1>
-        <Button onClick={() => setAdding(true)}>Add event</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" onClick={() => setDiscovering(true)}>
+            <Search size={16} aria-hidden /> Find conventions
+          </Button>
+          <Button onClick={() => { setPrefill(undefined); setAdding(true) }}>Add event</Button>
+        </div>
       </div>
       {error ? (
         <div className="sticker !transform-none p-6 text-center" role="alert"><p className="mb-1 text-4xl" aria-hidden="true">🙈</p><p>{error}</p></div>
@@ -59,7 +68,11 @@ export default function EventsPage() {
         <div className="sticker !transform-none flex flex-col items-center gap-3 p-10 text-center">
           <div aria-hidden="true" className="text-6xl">🎪✨</div>
           <p className="font-display text-2xl">No events yet — where are you headed next?</p>
-          <Button onClick={() => setAdding(true)}>Add your first event</Button>
+          <p className="max-w-md text-sm text-ink/70">Browse Comic Cons, Fan Expos, Anime Cons &amp; Gaming Expos or add your own local event.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={() => setDiscovering(true)}><Search size={16} aria-hidden /> Find conventions</Button>
+            <Button variant="secondary" onClick={() => { setPrefill(undefined); setAdding(true) }}>Add custom event</Button>
+          </div>
         </div>
       ) : (
         <>
@@ -75,10 +88,21 @@ export default function EventsPage() {
           )}
         </>
       )}
-      <Modal open={adding} onClose={() => setAdding(false)} title="New event 🎪">
+      <Modal open={discovering} onClose={() => setDiscovering(false)} title="Find Conventions 🎪" size="lg">
+        <DiscoverEvents
+          onSelect={(chosen) => {
+            setDiscovering(false)
+            setPrefill(chosen)
+            setAdding(true)
+          }}
+        />
+      </Modal>
+      <Modal open={adding} onClose={() => { setAdding(false); setPrefill(undefined) }} title="New event 🎪">
         <EventForm
-          onCancel={() => setAdding(false)}
-          onSaved={() => { setAdding(false); toast({ title: 'Event added!', emoji: '🎉' }); void load() }}
+          key={prefill?.name ?? 'blank'}
+          prefill={prefill}
+          onCancel={() => { setAdding(false); setPrefill(undefined) }}
+          onSaved={() => { setAdding(false); setPrefill(undefined); toast({ title: 'Event added!', emoji: '🎉' }); void load() }}
         />
       </Modal>
     </div>

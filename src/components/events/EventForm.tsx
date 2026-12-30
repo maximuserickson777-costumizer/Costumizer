@@ -10,13 +10,23 @@ import { createClient } from '@/lib/supabase/client'
 
 const area = 'rounded-2xl border-2 border-ink/15 bg-white px-4 py-2.5 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30'
 
-export function EventForm({ event, onSaved, onCancel }: { event?: ConEvent; onSaved: (e: ConEvent) => void; onCancel: () => void }) {
-  const [name, setName] = useState(event?.name ?? '')
-  const [location, setLocation] = useState(event?.location ?? '')
-  const [start, setStart] = useState(event?.start_date ?? '')
-  const [end, setEnd] = useState(event?.end_date ?? '')
-  const [url, setUrl] = useState(event?.url ?? '')
-  const [notes, setNotes] = useState(event?.notes ?? '')
+export function EventForm({
+  event,
+  prefill,
+  onSaved,
+  onCancel,
+}: {
+  event?: ConEvent
+  prefill?: Partial<EventInput>
+  onSaved: (e: ConEvent) => void
+  onCancel: () => void
+}) {
+  const [name, setName] = useState(event?.name ?? prefill?.name ?? '')
+  const [location, setLocation] = useState(event?.location ?? prefill?.location ?? '')
+  const [start, setStart] = useState(event?.start_date ?? prefill?.start_date ?? '')
+  const [end, setEnd] = useState(event?.end_date ?? prefill?.end_date ?? '')
+  const [url, setUrl] = useState(event?.url ?? prefill?.url ?? '')
+  const [notes, setNotes] = useState(event?.notes ?? prefill?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 

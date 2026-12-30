@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useId, useState, type FormEvent } from 'react'
-import { Camera, Trash2 } from 'lucide-react'
+import { Camera, ImagePlus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ImageLightbox } from '@/components/ui/ImageLightbox'
 import { Input } from '@/components/ui/Input'
@@ -23,6 +23,7 @@ export function WipTimeline({ photos, items, getUrl, onAdd, onDelete }: WipTimel
   const [caption, setCaption] = useState('')
   const [takenOn, setTakenOn] = useState(() => todayLocal())
   const [itemId, setItemId] = useState('')
+  const [formOpen, setFormOpen] = useState(photos.length === 0)
   const [saving, setSaving] = useState(false)
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
 
@@ -50,14 +51,27 @@ export function WipTimeline({ photos, items, getUrl, onAdd, onDelete }: WipTimel
   return (
     <section aria-labelledby="wip-heading" className="sticker !transform-none p-5">
       <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-        <h2 id="wip-heading" className="font-display text-2xl">WIP Progress Journal 📷</h2>
-        <span className="rounded-full bg-lilac/25 px-3 py-0.5 text-xs font-bold">{photos.length} milestone{photos.length === 1 ? '' : 's'}</span>
+        <div className="flex items-center gap-2">
+          <h2 id="wip-heading" className="font-display text-2xl">WIP Progress Journal 📷</h2>
+          <span className="rounded-full bg-lilac/25 px-3 py-0.5 text-xs font-bold">{photos.length} milestone{photos.length === 1 ? '' : 's'}</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setFormOpen(true)}
+          className="font-display inline-flex cursor-pointer items-center gap-1 rounded-full bg-candy/35 px-3 py-1 text-xs font-semibold transition hover:bg-candy/60"
+        >
+          <ImagePlus size={14} aria-hidden /> Add photo
+        </button>
       </div>
       <p className="mb-4 text-sm text-ink/70">
         Document your build from raw foam & fabric to stage-ready! These also feed right into your printable Craftsmanship Build Book.
       </p>
 
-      <details className="mb-4 rounded-2xl bg-sky/15 p-4" open={photos.length === 0}>
+      <details
+        className="mb-4 rounded-2xl bg-sky/15 p-4"
+        open={formOpen}
+        onToggle={(e) => setFormOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
         <summary className="font-display cursor-pointer text-base font-semibold">Add a WIP photo ✨</summary>
         <form onSubmit={submit} className="mt-3 flex flex-col gap-3">
           <div className="grid gap-3 sm:grid-cols-3">

@@ -107,13 +107,12 @@ export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<Wa
   })
 }
 
-/** All unpurchased Buy items across active (non-archived) cosplays for the Global Shopping List. */
+/** All Buy items (including completed ones for undo/toggle) across active (non-archived) cosplays. */
 export async function listShoppingItems(sb: SupabaseClient): Promise<ShoppingItem[]> {
   const { data, error } = await sb
     .from('items')
     .select('*, cosplays!inner(character_name, series, color, is_archived)')
     .eq('mode', 'buy')
-    .neq('status', 'done')
     .eq('cosplays.is_archived', false)
     .order('store', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })

@@ -110,36 +110,32 @@ export function ReferencePhotos<T extends RefPhoto>({
     }
   }
 
+  const addButton = (size: 'sm' | 'xs' = 'sm') => (
+    <label
+      htmlFor={inputId}
+      onClick={(e) => e.stopPropagation()}
+      className={`font-display inline-flex cursor-pointer items-center gap-1 rounded-full font-semibold transition motion-reduce:transition-none focus-within:outline-2 focus-within:outline-ink ${
+        size === 'sm' ? 'px-3 py-1 text-xs' : 'px-2.5 py-0.5 text-[11px]'
+      } ${
+        remaining === 0 || uploading
+          ? 'pointer-events-none bg-ink/10 text-ink/45'
+          : 'bg-candy/35 hover:bg-candy/60'
+      }`}
+    >
+      <ImagePlus size={size === 'sm' ? 14 : 12} aria-hidden />
+      {uploading ? 'Uploading…' : remaining === 0 ? `Max ${MAX_REF_PHOTOS}` : 'Add photo'}
+    </label>
+  )
+
   const content = (
-    <div id={panelId} className={isSection ? 'mt-4 flex flex-col gap-3' : 'mt-1 flex flex-col gap-2 rounded-2xl bg-lilac/10 p-2.5'}>
+    <div id={panelId} className={isSection ? 'mt-4 flex flex-col gap-3' : 'mt-1.5 flex flex-col gap-2 rounded-2xl bg-lilac/10 p-2.5'}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-ink/65">
           {photos.length === 0
-            ? `Drag & drop or add up to ${MAX_REF_PHOTOS} reference photos (10 MB max each).`
+            ? `Drag & drop or click Add photo (up to ${MAX_REF_PHOTOS} reference photos, 10 MB max each).`
             : `${photos.length} of ${MAX_REF_PHOTOS} photos · Drag files here to add, or drag tiles to reorder`}
         </p>
-        <div>
-          <label
-            htmlFor={inputId}
-            className={`font-display inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition motion-reduce:transition-none focus-within:outline-2 focus-within:outline-ink ${
-              remaining === 0 || uploading
-                ? 'pointer-events-none bg-ink/10 text-ink/45'
-                : 'bg-lilac/40 hover:bg-lilac/60'
-            }`}
-          >
-            <ImagePlus size={14} aria-hidden />
-            {uploading ? 'Uploading…' : remaining === 0 ? `Max ${MAX_REF_PHOTOS} reached` : 'Add photo'}
-          </label>
-          <input
-            id={inputId}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            multiple
-            disabled={remaining === 0 || uploading}
-            onChange={handleFiles}
-            className="sr-only"
-          />
-        </div>
+        {addButton('sm')}
       </div>
 
       {fileDragOver && remaining > 0 && (
@@ -167,6 +163,17 @@ export function ReferencePhotos<T extends RefPhoto>({
                   />
                 )
               })}
+              {remaining > 0 && !uploading && (
+                <li>
+                  <label
+                    htmlFor={inputId}
+                    className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-ink/20 bg-white/60 text-center text-xs font-semibold text-ink/70 transition hover:border-candy hover:bg-candy/10 hover:text-ink"
+                  >
+                    <ImagePlus size={22} aria-hidden />
+                    <span>Add photo</span>
+                  </label>
+                </li>
+              )}
             </ul>
           </SortableContext>
         </DndContext>
@@ -176,6 +183,15 @@ export function ReferencePhotos<T extends RefPhoto>({
 
   return (
     <>
+      <input
+        id={inputId}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/gif"
+        multiple
+        disabled={remaining === 0 || uploading}
+        onChange={handleFiles}
+        className="sr-only"
+      />
       {isSection ? (
         <section
           aria-label={`${ownerLabel} reference photos`}
@@ -185,21 +201,24 @@ export function ReferencePhotos<T extends RefPhoto>({
           onDrop={handleFileDrop}
           className={`sticker !transform-none p-5 transition ${fileDragOver ? '!border-candy ring-4 ring-candy/25' : ''}`}
         >
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((o) => !o)}
-            className="flex w-full items-center justify-between gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-          >
-            <span className="font-display flex items-center gap-2 text-2xl font-semibold">
-              <span aria-hidden="true" className={`inline-block text-lg transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}>▾</span>
-              Reference photos
-            </span>
-            <span className="rounded-full bg-lilac/25 px-3 py-1 text-sm font-bold tabular-nums">
-              {photos.length}/{MAX_REF_PHOTOS}
-            </span>
-          </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={() => setOpen((o) => !o)}
+              className="flex flex-1 items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+            >
+              <span className="font-display flex items-center gap-2 text-2xl font-semibold">
+                <span aria-hidden="true" className={`inline-block text-lg transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}>▾</span>
+                Reference photos
+              </span>
+              <span className="rounded-full bg-lilac/25 px-2.5 py-0.5 text-xs font-bold tabular-nums">
+                {photos.length}/{MAX_REF_PHOTOS}
+              </span>
+            </button>
+            {addButton('sm')}
+          </div>
           {!open && fileDragOver && remaining > 0 && (
             <p className="mt-2 rounded-xl border-2 border-dashed border-candy bg-candy/10 px-3 py-2 text-center text-xs font-semibold">
               Drop photos here to upload ({remaining} slot{remaining === 1 ? '' : 's'} left)
@@ -215,16 +234,19 @@ export function ReferencePhotos<T extends RefPhoto>({
           onDrop={handleFileDrop}
           className={`w-full rounded-xl transition ${fileDragOver ? 'bg-candy/10 ring-2 ring-candy' : ''}`}
         >
-          <button
-            type="button"
-            aria-expanded={open}
-            aria-controls={panelId}
-            onClick={() => setOpen((o) => !o)}
-            className="rounded-full px-2 py-0.5 text-xs font-semibold text-ink/70 hover:bg-lilac/20 focus-visible:outline-2 focus-visible:outline-ink"
-          >
-            <span aria-hidden="true" className={`inline-block transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}>▾</span>{' '}
-            {photosLabel(photos.length)}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={panelId}
+              onClick={() => setOpen((o) => !o)}
+              className="rounded-full px-2 py-0.5 text-xs font-semibold text-ink/70 hover:bg-lilac/20 focus-visible:outline-2 focus-visible:outline-ink"
+            >
+              <span aria-hidden="true" className={`inline-block transition-transform motion-reduce:transition-none ${open ? '' : '-rotate-90'}`}>▾</span>{' '}
+              {photosLabel(photos.length)}
+            </button>
+            {addButton('xs')}
+          </div>
           {open && content}
         </div>
       )}
