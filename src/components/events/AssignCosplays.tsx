@@ -1,9 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { CosplayCover } from '@/components/cosplay/CosplayCover'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/Modal'
+import { coverUrl } from '@/lib/data/storage'
 import type { CosplaySummary } from '@/lib/domain/types'
+import { createClient } from '@/lib/supabase/client'
 
 export function AssignCosplays({
   open, onClose, cosplays, assignedIds, onAssign, onUnassign,
@@ -15,6 +18,7 @@ export function AssignCosplays({
   onAssign: (cosplayId: string) => Promise<void>
   onUnassign: (cosplayId: string) => Promise<void>
 }) {
+  const sb = useMemo(() => createClient(), [])
   const [busy, setBusy] = useState<string | null>(null)
   const choices = cosplays.filter((c) => !c.is_archived || assignedIds.includes(c.id))
 
@@ -38,6 +42,9 @@ export function AssignCosplays({
                     type="checkbox" className="h-5 w-5 accent-[var(--color-lilac,#b9a4ff)]" checked={checked} disabled={busy === c.id}
                     onChange={(e) => toggle(c.id, e.target.checked)}
                   />
+                  <span className="h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-ink/15">
+                    <CosplayCover url={coverUrl(sb, c.cover_image_path)} name={c.character_name} frame={c.cover_frame} />
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{c.character_name}</span>
                     {c.series && <span className="block truncate text-xs text-ink/60">{c.series}</span>}

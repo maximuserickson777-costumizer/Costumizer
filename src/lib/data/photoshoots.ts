@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { MAX_SHOOT_PHOTOS } from '@/lib/domain/photoshoots'
-import type { Photoshoot, PhotoshootPhoto, PhotoshootWithPhotos } from '@/lib/domain/types'
+import type { ImageFrame, Photoshoot, PhotoshootPhoto, PhotoshootStatus, PhotoshootWithPhotos } from '@/lib/domain/types'
 import { validateCoverFile } from './cosplay-helpers'
+import { isMissingSchemaError } from './errors'
 
 const BUCKET = 'reference-photos'
 const EXT: Record<string, string> = {
@@ -18,6 +19,7 @@ export type PhotoshootInput = {
   shoot_date: string | null
   photographer: string | null
   notes: string | null
+  status?: PhotoshootStatus
 }
 
 type RawRow = Photoshoot & {
@@ -73,14 +75,25 @@ export async function createPhotoshoot(sb: SupabaseClient, input: PhotoshootInpu
   const { data: { user } } = await sb.auth.getUser()
   if (!user) throw new Error('Not signed in')
   const { data, error } = await sb.from('photoshoots').insert({ ...input, user_id: user.id }).select().single()
-  if (error) throw error
-  return data as Photoshoot
+  if (!error) return data as Photoshoot
+  if (!isMissingSchemaError(error)) throw error
+  // Graceful fallback if migration 0013 (status) isn't applied yet
+  const rest = { ...input }
+  delete rest.status
+  const fb = await sb.from('photoshoots').insert({ ...rest, user_id: user.id }).select().single()
+  if (fb.error) throw fb.error
+  return fb.data as Photoshoot
 }
 
 export async function updatePhotoshoot(sb: SupabaseClient, id: string, patch: Partial<PhotoshootInput>): Promise<Photoshoot> {
   const { data, error } = await sb.from('photoshoots').update(patch).eq('id', id).select().single()
-  if (error) throw error
-  return data as Photoshoot
+  if (!error) return data as Photoshoot
+  if (!isMissingSchemaError(error)) throw error
+  const rest = { ...patch }
+  delete rest.status
+  const fb = await sb.from('photoshoots').update(rest).eq('id', id).select().single()
+  if (fb.error) throw fb.error
+  return fb.data as Photoshoot
 }
 
 export async function deletePhotoshoot(sb: SupabaseClient, shoot: Pick<PhotoshootWithPhotos, 'id' | 'photos'>): Promise<void> {
@@ -134,7 +147,7 @@ export async function deletePhotoshootPhoto(sb: SupabaseClient, photo: Pick<Phot
   await sb.storage.from(BUCKET).remove([photo.storage_path]).catch(() => undefined)
 }
 
-export async function setReferencePhotoshootPhoto(
+export async function setCoverPhotoshootPhoto(
   sb: SupabaseClient,
   photos: PhotoshootPhoto[],
   targetId: string,
@@ -148,4 +161,25 @@ export async function setReferencePhotoshootPhoto(
   const failed = results.find((r) => r.error)
   if (failed?.error) throw failed.error
   return ordered
+}
+
+export async function reorderPhotoshootPhotos(
+  sb: SupabaseClient,
+  updates: { id: string; position: number }[],
+): Promise<void> {
+  const results = await Promise.all(
+    updates.map(({ id, position }) => sb.from('photoshoot_photos').update({ position }).eq('id', id)),
+  )
+  const failed = results.find((r) => r.error)
+  if (failed?.error) throw failed.error
+}
+
+export async function updatePhotoshootPhotoFrame(
+  sb: SupabaseClient,
+  id: string,
+  frame: ImageFrame,
+): Promise<PhotoshootPhoto> {
+  const { data, error } = await sb.from('photoshoot_photos').update({ frame }).eq('id', id).select().single()
+  if (error) throw error
+  return data as PhotoshootPhoto
 }

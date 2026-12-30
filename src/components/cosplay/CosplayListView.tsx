@@ -1,10 +1,13 @@
 import Link from 'next/link'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { coverUrl } from '@/lib/data/storage'
 import { deadlineLabel, effectiveDeadline, elapsedLabel, isDeadlineUrgent } from '@/lib/domain/dates'
 import { formatMinutes, minutesSpent, spent } from '@/lib/domain/progress'
 import type { SortKey } from '@/lib/domain/sort-filter'
 import { cardSortMetric } from '@/lib/domain/sort-metric'
 import type { CosplayStatus, CosplaySummary } from '@/lib/domain/types'
 import { FavouriteButton, STATUS_LABELS } from './CosplayCard'
+import { CosplayCover } from './CosplayCover'
 
 const STATUS_STYLES: Record<CosplayStatus, string> = {
   planning: 'bg-butter/60', in_progress: 'bg-sky/60', completed: 'bg-mint/70',
@@ -12,11 +15,13 @@ const STATUS_STYLES: Record<CosplayStatus, string> = {
 
 export function CosplayListView({
   cosplays,
+  sb,
   currency,
   sortKey = 'progress',
   onToggleFavourite,
 }: {
   cosplays: CosplaySummary[]
+  sb: SupabaseClient
   currency: string
   sortKey?: SortKey
   onToggleFavourite: (c: CosplaySummary) => void
@@ -40,11 +45,14 @@ export function CosplayListView({
 
         return (
           <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition hover:bg-lilac/10">
-            <span
-              aria-hidden="true"
-              className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
-              style={{ background: c.color ?? 'var(--color-candy)' }}
-            />
+            <Link
+              href={`/cosplays/${c.id}`}
+              aria-label={`Open ${c.character_name}`}
+              className="h-10 w-10 shrink-0 overflow-hidden rounded-xl border-2 border-ink/15 transition hover:scale-105"
+              style={c.color ? { borderColor: c.color } : undefined}
+            >
+              <CosplayCover url={coverUrl(sb, c.cover_image_path)} name={c.character_name} frame={c.cover_frame} />
+            </Link>
             <div className="min-w-0 flex-1 basis-48">
               <div className="flex flex-wrap items-center gap-2">
                 <Link

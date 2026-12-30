@@ -3,7 +3,8 @@
 
 import Link from 'next/link'
 import { Camera, Plus } from 'lucide-react'
-import { formatShootDate } from '@/lib/domain/photoshoots'
+import { frameImageStyle } from '@/lib/domain/image-frame'
+import { effectivePhotoshootStatus, formatShootDate } from '@/lib/domain/photoshoots'
 import type { PhotoshootWithPhotos } from '@/lib/domain/types'
 
 export function CosplayPhotoshoots({
@@ -34,9 +35,10 @@ export function CosplayPhotoshoots({
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {shoots.map((shoot) => {
-            const refPhoto = shoot.photos[0]
-            const refUrl = refPhoto ? getPhotoUrl(refPhoto) : null
+            const coverPhoto = shoot.photos[0]
+            const coverUrl = coverPhoto ? getPhotoUrl(coverPhoto) : null
             const dateLabel = formatShootDate(shoot.shoot_date)
+            const isPlanned = effectivePhotoshootStatus(shoot) === 'planned'
             return (
               <li key={shoot.id}>
                 <Link
@@ -44,8 +46,8 @@ export function CosplayPhotoshoots({
                   className="flex items-center gap-3 rounded-2xl border-2 border-ink/10 bg-white p-2.5 transition hover:border-candy hover:shadow-sm"
                 >
                   <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-lilac/15">
-                    {refUrl ? (
-                      <img src={refUrl} alt={shoot.title} className="h-full w-full object-cover" />
+                    {coverUrl ? (
+                      <img src={coverUrl} alt={shoot.title} style={frameImageStyle(coverPhoto?.frame)} className="h-full w-full object-cover" />
                     ) : (
                       <div className="flex h-full w-full items-center justify-center text-ink/40">
                         <Camera size={22} aria-hidden />
@@ -54,7 +56,10 @@ export function CosplayPhotoshoots({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="font-display truncate text-base font-semibold">{shoot.title}</p>
-                    <p className="text-xs text-ink/65">{dateLabel ?? 'Date TBA'}</p>
+                    <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink/65">
+                      <span>{dateLabel ?? 'Date TBA'}</span>
+                      {isPlanned && <span className="rounded-full bg-butter/80 px-1.5 py-0.5 text-[10px] font-bold text-ink">🗓️ Planned</span>}
+                    </p>
                   </div>
                 </Link>
               </li>

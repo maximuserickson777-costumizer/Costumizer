@@ -226,6 +226,8 @@ export interface PhotoshootPhoto {
   created_at: string | null
 }
 
+export type PhotoshootStatus = 'planned' | 'completed'
+
 export interface Photoshoot {
   id: string
   user_id: string
@@ -235,6 +237,7 @@ export interface Photoshoot {
   shoot_date: string | null
   photographer: string | null
   notes: string | null
+  status?: PhotoshootStatus
   created_at: string | null
   updated_at: string | null
 }

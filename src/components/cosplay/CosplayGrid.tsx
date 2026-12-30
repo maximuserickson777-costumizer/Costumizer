@@ -38,6 +38,7 @@ export function CosplayGrid({
     return (
       <CosplayListView
         cosplays={cosplays}
+        sb={sb}
         currency={currency}
         sortKey={sortKey}
         onToggleFavourite={onToggleFavourite}

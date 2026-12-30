@@ -1,19 +1,32 @@
-import type { PhotoshootWithPhotos } from './types'
+import { todayLocal } from './progress'
+import type { PhotoshootStatus, PhotoshootWithPhotos } from './types'
 
 export const MAX_SHOOT_PHOTOS = 5
 
 export type PhotoshootSortKey = 'date_desc' | 'date_asc' | 'alpha' | 'character'
 
+export function effectivePhotoshootStatus(
+  shoot: Pick<PhotoshootWithPhotos, 'status' | 'shoot_date'>,
+  today: string = todayLocal(),
+): PhotoshootStatus {
+  if (shoot.status === 'planned' || shoot.status === 'completed') return shoot.status
+  if (shoot.shoot_date && shoot.shoot_date > today) return 'planned'
+  return 'completed'
+}
+
 export function filterAndSortPhotoshoots(
   shoots: PhotoshootWithPhotos[],
-  opts: { query?: string; cosplayId?: string; sort?: PhotoshootSortKey },
+  opts: { query?: string; cosplayId?: string; statusFilter?: 'all' | PhotoshootStatus; sort?: PhotoshootSortKey },
 ): PhotoshootWithPhotos[] {
   const q = (opts.query ?? '').trim().toLowerCase()
   const cosplayId = opts.cosplayId && opts.cosplayId !== 'all' ? opts.cosplayId : null
+  const statusFilter = opts.statusFilter ?? 'all'
   const sort = opts.sort ?? 'date_desc'
+  const today = todayLocal()
 
   const filtered = shoots.filter((s) => {
     if (cosplayId && s.cosplay_id !== cosplayId) return false
+    if (statusFilter !== 'all' && effectivePhotoshootStatus(s, today) !== statusFilter) return false
     if (!q) return true
     const hay = [s.title, s.cosplay_name, s.cosplay_series, s.location, s.photographer, s.notes]
       .filter(Boolean)

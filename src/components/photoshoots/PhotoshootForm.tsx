@@ -7,8 +7,9 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { isMissingSchemaError } from '@/lib/data/errors'
 import { addPhotoshootPhoto, createPhotoshoot, updatePhotoshoot, type PhotoshootInput } from '@/lib/data/photoshoots'
-import { MAX_SHOOT_PHOTOS } from '@/lib/domain/photoshoots'
-import type { CosplaySummary, Photoshoot } from '@/lib/domain/types'
+import { effectivePhotoshootStatus, MAX_SHOOT_PHOTOS } from '@/lib/domain/photoshoots'
+import { todayLocal } from '@/lib/domain/progress'
+import type { CosplaySummary, Photoshoot, PhotoshootStatus } from '@/lib/domain/types'
 import { createClient } from '@/lib/supabase/client'
 
 export type PhotoshootFormProps = {
@@ -22,6 +23,9 @@ export type PhotoshootFormProps = {
 export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, onCancel }: PhotoshootFormProps) {
   const fileInputId = useId()
   const [title, setTitle] = useState(initial?.title ?? '')
+  const [status, setStatus] = useState<PhotoshootStatus>(() =>
+    initial ? effectivePhotoshootStatus(initial) : 'planned',
+  )
   const [cosplayId, setCosplayId] = useState(initial?.cosplay_id ?? defaultCosplayId ?? '')
   const [shootDate, setShootDate] = useState(initial?.shoot_date ?? '')
   const [location, setLocation] = useState(initial?.location ?? '')
@@ -39,6 +43,13 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
     return () => { previews.forEach((p) => URL.revokeObjectURL(p.url)) }
   }, [previews])
 
+  function handleDateChange(val: string) {
+    setShootDate(val)
+    if (!initial && val) {
+      setStatus(val > todayLocal() ? 'planned' : 'completed')
+    }
+  }
+
   function handlePickFiles(e: ChangeEvent<HTMLInputElement>) {
     const picked = Array.from(e.target.files ?? [])
     e.target.value = ''
@@ -46,7 +57,7 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
     setFiles((prev) => [...prev, ...picked].slice(0, MAX_SHOOT_PHOTOS))
   }
 
-  function makeFirst(index: number) {
+  function makeCover(index: number) {
     setFiles((prev) => {
       if (index <= 0 || index >= prev.length) return prev
       const chosen = prev[index]
@@ -65,6 +76,7 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
     setError(null)
     const input: PhotoshootInput = {
       title: title.trim(),
+      status,
       cosplay_id: cosplayId || null,
       shoot_date: shootDate || null,
       location: location.trim() || null,
@@ -96,6 +108,25 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      <div className="inline-flex w-fit overflow-hidden rounded-full border-2 border-ink/15 bg-white text-xs font-semibold" role="group" aria-label="Photoshoot status">
+        <button
+          type="button"
+          aria-pressed={status === 'planned'}
+          onClick={() => setStatus('planned')}
+          className={`px-3.5 py-1.5 transition ${status === 'planned' ? 'bg-butter text-ink' : 'hover:bg-lilac/20'}`}
+        >
+          🗓️ Planned (upcoming)
+        </button>
+        <button
+          type="button"
+          aria-pressed={status === 'completed'}
+          onClick={() => setStatus('completed')}
+          className={`px-3.5 py-1.5 transition ${status === 'completed' ? 'bg-mint text-ink' : 'hover:bg-lilac/20'}`}
+        >
+          📸 Completed
+        </button>
+      </div>
+
       <Input
         label="Photoshoot name"
         required
@@ -120,7 +151,7 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
             ))}
           </select>
         </div>
-        <Input label="Date" type="date" value={shootDate} onChange={(e) => setShootDate(e.target.value)} />
+        <Input label="Date" type="date" value={shootDate} onChange={(e) => handleDateChange(e.target.value)} />
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="Location" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="Botanical Gardens, Studio…" />
@@ -143,7 +174,7 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold">Photos ({files.length}/{MAX_SHOOT_PHOTOS})</p>
-              <p className="text-xs text-ink/70">First photo is your reference cover photo.</p>
+              <p className="text-xs text-ink/70">First photo is your cover photo (you can resize &amp; reorder after saving).</p>
             </div>
             <label
               htmlFor={fileInputId}
@@ -172,13 +203,13 @@ export function PhotoshootForm({ cosplays, initial, defaultCosplayId, onSaved, o
                   <img src={p.url} alt="" className="h-full w-full object-cover" />
                   {idx === 0 ? (
                     <span className="absolute bottom-1 left-1 rounded-full bg-candy px-1.5 py-0.5 text-[10px] font-bold text-ink">
-                      ★ Ref
+                      ★ Cover
                     </span>
                   ) : (
                     <button
                       type="button"
-                      onClick={() => makeFirst(idx)}
-                      title="Make reference photo"
+                      onClick={() => makeCover(idx)}
+                      title="Make cover photo"
                       className="absolute bottom-1 left-1 rounded-full bg-white/90 p-1 text-ink shadow hover:bg-butter"
                     >
                       <Star size={11} aria-hidden />
