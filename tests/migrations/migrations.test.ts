@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 
 const root = process.cwd()
 const read = (p: string) => readFileSync(join(root, p), 'utf8')
-const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql', '0010_costumizer_pro.sql', '0011_worn_photos.sql', '0012_photoshoots.sql', '0013_photoshoot_status.sql']
+const migrations = ['0001_schema.sql', '0002_storage.sql', '0003_user_stats.sql', '0004_preferences.sql', '0005_steps_and_order.sql', '0006_photos_fixes_badges.sql', '0007_time_log_item.sql', '0008_image_framing.sql', '0009_list_view.sql', '0010_costumizer_pro.sql', '0011_worn_photos.sql', '0012_photoshoots.sql', '0013_photoshoot_status.sql', '0014_cosplay_polish.sql']
 
 let db: PGlite
 

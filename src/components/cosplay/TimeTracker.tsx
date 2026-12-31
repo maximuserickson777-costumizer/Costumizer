@@ -18,16 +18,16 @@ export type TimeTrackerProps = {
   onDelete: (log: TimeLog) => void
 }
 
-const TIMER_EVENT = 'costumizer:timer'
-const subscribe = (cb: () => void) => {
+export const TIMER_EVENT = 'costumizer:timer'
+export const subscribeTimer = (cb: () => void) => {
   window.addEventListener('storage', cb)
   window.addEventListener(TIMER_EVENT, cb)
   return () => { window.removeEventListener('storage', cb); window.removeEventListener(TIMER_EVENT, cb) }
 }
-const getSnapshot = () => { try { return localStorage.getItem(TIMER_KEY) } catch { return null } }
-const getServerSnapshot = () => null
+export const getTimerSnapshot = () => { try { return localStorage.getItem(TIMER_KEY) } catch { return null } }
+export const getTimerServerSnapshot = () => null
 
-function writeTimer(value: string | null) {
+export function writeTimer(value: string | null) {
   try {
     if (value === null) localStorage.removeItem(TIMER_KEY); else localStorage.setItem(TIMER_KEY, value)
   } catch { /* storage unavailable */ }
@@ -36,7 +36,7 @@ function writeTimer(value: string | null) {
 
 export function TimeTracker({ cosplayId, items, logs, onAdd, onDelete }: TimeTrackerProps) {
   const { toast } = useToast()
-  const timer = parseTimer(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot))
+  const timer = parseTimer(useSyncExternalStore(subscribeTimer, getTimerSnapshot, getTimerServerSnapshot))
   const mine = timer?.cosplayId === cosplayId ? timer : null
   const other = timer && !mine ? timer : null
 

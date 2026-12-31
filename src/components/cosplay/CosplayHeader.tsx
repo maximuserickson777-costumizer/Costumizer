@@ -145,7 +145,11 @@ export function CosplayHeader(p: CosplayHeaderProps) {
   }
 
   return (
-    <header className="sticker !transform-none overflow-hidden" style={accent ? { borderColor: accent } : undefined}>
+    <div className="flex flex-col gap-3">
+      <div>
+        <Link href="/cosplays" className="text-sm font-semibold underline">← All cosplays</Link>
+      </div>
+      <header className="sticker !transform-none overflow-hidden" style={accent ? { borderColor: accent } : undefined}>
       <div className="flex flex-col gap-5 p-5 sm:flex-row">
         <div className="mx-auto flex shrink-0 flex-col items-center gap-1 sm:mx-0">
           <div
@@ -195,8 +199,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
 
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div>
-            <Link href="/cosplays" className="text-sm font-semibold underline">← All cosplays</Link>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display break-words text-3xl font-bold">{c.character_name}</h1>
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS_STYLES[c.status]}`}>{STATUS_LABELS[c.status]}</span>
               {c.is_archived && <span className="rounded-full bg-ink/10 px-3 py-1 text-xs font-bold">📦 Archived</span>}
@@ -252,13 +255,31 @@ export function CosplayHeader(p: CosplayHeaderProps) {
             </div>
             {p.items.length > 0 && (
               <div className="flex flex-col gap-1">
-                <div className="flex h-2 w-full overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
-                  <div className="h-full bg-butter" style={{ width: `${buyShare}%` }} />
-                  <div className="h-full bg-lilac" style={{ width: `${100 - buyShare}%` }} />
+                <div
+                  className="flex h-2.5 w-full overflow-hidden rounded-full bg-ink/10"
+                  role="img"
+                  aria-label={`Buy elements: ${buyItems.length} (${buyShare}%), Make elements: ${makeItems.length} (${100 - buyShare}%)`}
+                >
+                  <div
+                    className="h-full bg-butter transition-all"
+                    style={{ width: `${buyShare}%` }}
+                    title={`Buy: ${buyDone}/${buyItems.length} done (${buyShare}% of elements)`}
+                  />
+                  <div
+                    className="h-full bg-lilac transition-all"
+                    style={{ width: `${100 - buyShare}%` }}
+                    title={`Make: ${makeDone}/${makeItems.length} done (${100 - buyShare}% of elements)`}
+                  />
                 </div>
-                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-ink/70 tabular-nums">
-                  <span>🛒 {buyDone}/{buyItems.length}</span>
-                  <span>🪡 {makeDone}/{makeItems.length}</span>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-ink/75 tabular-nums">
+                  <span className="inline-flex items-center gap-1" title="Bought elements (done / total)">
+                    <span className="inline-block h-2 w-2 rounded-full bg-butter ring-1 ring-ink/20" aria-hidden="true" />
+                    Buy {buyDone}/{buyItems.length}
+                  </span>
+                  <span className="inline-flex items-center gap-1" title="Made elements (done / total)">
+                    <span className="inline-block h-2 w-2 rounded-full bg-lilac ring-1 ring-ink/20" aria-hidden="true" />
+                    Make {makeDone}/{makeItems.length}
+                  </span>
                 </div>
               </div>
             )}
@@ -314,7 +335,7 @@ export function CosplayHeader(p: CosplayHeaderProps) {
               💸 {formatMoney(total, p.currency)} spent
               {c.budget !== null && <> of {formatMoney(c.budget, p.currency)}</>}
               {left !== null && <> · <span className={left < 0 ? 'font-semibold text-red-600' : ''}>{left >= 0 ? `${formatMoney(left, p.currency)} left` : `${formatMoney(-left, p.currency)} over`}</span></>}
-              {est > 0 && <> · est. {formatMoney(est, p.currency)}</>}
+              {est > 0 && Math.abs(est - total) >= 0.01 && <> · est. {formatMoney(est, p.currency)}</>}
               {ship > 0 && <> (incl. {formatMoney(ship, p.currency)} ship)</>}
             </span>
           )}
@@ -394,5 +415,6 @@ export function CosplayHeader(p: CosplayHeaderProps) {
         </div>
       </Modal>
     </header>
+    </div>
   )
 }

@@ -16,6 +16,7 @@ export type ItemInput = {
   shipping_cost?: number | null
   reused_from_item_id?: string | null
   expires_on?: string | null
+  in_wardrobe?: boolean
   status?: ItemStatus
   quantity: number
   notes: string | null
@@ -31,6 +32,7 @@ function stripProFields<T extends Record<string, unknown>>(obj: T): Partial<T> {
   delete copy.shipping_cost
   delete copy.reused_from_item_id
   delete copy.expires_on
+  delete copy.in_wardrobe
   return copy
 }
 
@@ -66,36 +68,43 @@ export async function updateItem(sb: SupabaseClient, id: string, patch: ItemPatc
   return fb.data as Item
 }
 
-/** All completed items across the user's cosplays — selectable when adding an existing wardrobe item. */
+/** Items explicitly saved to Wardrobe Stash (never 'materials') — selectable when adding an existing wardrobe item. */
 export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<WardrobeItem[]> {
-  const { data, error } = await sb
+  const primary = await sb
     .from('items')
     .select('*, cosplays!inner(character_name, series, cover_image_path, cover_frame), item_photos(storage_path, position, frame)')
-    .eq('status', 'done')
+    .eq('in_wardrobe', true)
+    .neq('category', 'materials')
     .order('done_at', { ascending: false, nullsFirst: false })
     .order('created_at', { ascending: false })
-  if (error) {
-    const fb = await sb
-      .from('items')
-      .select('*, cosplays!inner(character_name, series, cover_image_path)')
-      .eq('status', 'done')
-      .order('done_at', { ascending: false, nullsFirst: false })
-    if (fb.error) throw fb.error
-    return ((fb.data ?? []) as unknown as (Item & { cosplays: { character_name: string; series: string | null; cover_image_path?: string | null } })[]).map((row) => {
-      const { cosplays, ...item } = row
+  if (!primary.error) {
+    return ((primary.data ?? []) as unknown as (Item & {
+      cosplays: { character_name: string; series: string | null; cover_image_path?: string | null; cover_frame?: { x: number; y: number; zoom: number } | null }
+      item_photos?: { storage_path: string; position: number; frame?: { x: number; y: number; zoom: number } | null }[]
+    })[]).map((row) => {
+      const { cosplays, item_photos, ...item } = row
+      const firstPhoto = [...(item_photos ?? [])].sort((a, b) => a.position - b.position)[0]
       return {
         ...item,
         source_cosplay_name: cosplays.character_name,
         source_cosplay_series: cosplays.series,
-        source_photo_path: null,
-        source_photo_frame: null,
+        source_photo_path: firstPhoto?.storage_path ?? null,
+        source_photo_frame: firstPhoto?.frame ?? null,
         cosplay_cover_path: cosplays.cover_image_path ?? null,
-        cosplay_cover_frame: null,
+        cosplay_cover_frame: cosplays.cover_frame ?? null,
       }
     })
   }
-  return ((data ?? []) as unknown as (Item & {
-    cosplays: { character_name: string; series: string | null; cover_image_path?: string | null; cover_frame?: Item['reused_from_item_id'] }
+  // Fallback before migration 0014 (in_wardrobe) is applied
+  const fb = await sb
+    .from('items')
+    .select('*, cosplays!inner(character_name, series, cover_image_path), item_photos(storage_path, position, frame)')
+    .eq('status', 'done')
+    .neq('category', 'materials')
+    .order('done_at', { ascending: false, nullsFirst: false })
+  if (fb.error) throw fb.error
+  return ((fb.data ?? []) as unknown as (Item & {
+    cosplays: { character_name: string; series: string | null; cover_image_path?: string | null }
     item_photos?: { storage_path: string; position: number; frame?: { x: number; y: number; zoom: number } | null }[]
   })[]).map((row) => {
     const { cosplays, item_photos, ...item } = row
@@ -107,7 +116,7 @@ export async function listCompletedWardrobeItems(sb: SupabaseClient): Promise<Wa
       source_photo_path: firstPhoto?.storage_path ?? null,
       source_photo_frame: firstPhoto?.frame ?? null,
       cosplay_cover_path: cosplays.cover_image_path ?? null,
-      cosplay_cover_frame: (cosplays.cover_frame as { x: number; y: number; zoom: number } | null | undefined) ?? null,
+      cosplay_cover_frame: null,
     }
   })
 }

@@ -82,6 +82,7 @@ export interface Item {
   shipping_cost?: number | null
   reused_from_item_id?: string | null
   expires_on?: string | null
+  in_wardrobe?: boolean
   quantity: number
   status: ItemStatus
   notes: string | null

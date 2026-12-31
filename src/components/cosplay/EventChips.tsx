@@ -2,8 +2,12 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { Plus, Search, X } from 'lucide-react'
+import { DiscoverEvents } from '@/components/events/DiscoverEvents'
+import { EventForm } from '@/components/events/EventForm'
 import { Button } from '@/components/ui/Button'
+import { Modal } from '@/components/ui/Modal'
+import type { EventInput } from '@/lib/data/events'
 import type { ConEvent } from '@/lib/domain/types'
 
 export type AssignedEventLink = { event_id: string; planned_day: string | null }
@@ -13,11 +17,16 @@ export type EventChipsProps = {
   assignedLinks: AssignedEventLink[]
   onAssign: (eventId: string, plannedDay?: string | null) => Promise<void> | void
   onUnassign: (eventId: string) => Promise<void> | void
+  onEventCreated?: (event: ConEvent) => Promise<void> | void
 }
 
-export function EventChips({ allEvents, assignedLinks, onAssign, onUnassign }: EventChipsProps) {
+export function EventChips({ allEvents, assignedLinks, onAssign, onUnassign, onEventCreated }: EventChipsProps) {
   const [pick, setPick] = useState('')
   const [busy, setBusy] = useState(false)
+  const [creating, setCreating] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
+  const [prefill, setPrefill] = useState<Partial<EventInput> | undefined>(undefined)
+
   const linkById = new Map(assignedLinks.map((l) => [l.event_id, l]))
   const assigned = allEvents.filter((e) => linkById.has(e.id))
   const available = allEvents.filter((e) => !linkById.has(e.id))
@@ -30,7 +39,18 @@ export function EventChips({ allEvents, assignedLinks, onAssign, onUnassign }: E
 
   return (
     <section aria-labelledby="events-heading" className="sticker !transform-none p-5">
-      <h2 id="events-heading" className="font-display mb-3 text-2xl">Wearing it at 🎟️</h2>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 id="events-heading" className="font-display text-2xl">Wearing it at 🎟️</h2>
+        <div className="flex flex-wrap gap-1.5">
+          <Button variant="ghost" size="sm" onClick={() => setDiscovering(true)}>
+            <Search size={14} aria-hidden /> Find con
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => { setPrefill(undefined); setCreating(true) }}>
+            <Plus size={14} aria-hidden /> New event
+          </Button>
+        </div>
+      </div>
+
       {assigned.length === 0 ? (
         <p className="mb-3 rounded-2xl bg-lilac/15 p-3 text-center text-sm text-ink/70">Not planned for any event yet</p>
       ) : (
@@ -69,20 +89,43 @@ export function EventChips({ allEvents, assignedLinks, onAssign, onUnassign }: E
           })}
         </ul>
       )}
-      {allEvents.length === 0 ? (
-        <p className="text-sm">No events yet — <Link href="/events" className="font-semibold underline">add one on the Events page</Link>.</p>
-      ) : available.length > 0 ? (
+
+      {available.length > 0 && (
         <div className="flex flex-wrap gap-2">
           <select
             aria-label="Choose an event" value={pick} onChange={(e) => setPick(e.target.value)}
             className="min-w-0 flex-1 basis-48 rounded-2xl border-2 border-ink/15 bg-white px-4 py-2 outline-none focus:border-lilac focus:ring-4 focus:ring-lilac/30"
           >
-            <option value="">Pick an event…</option>
+            <option value="">Pick an existing event…</option>
             {available.map((e) => <option key={e.id} value={e.id}>{e.name} ({e.start_date})</option>)}
           </select>
           <Button variant="secondary" onClick={add} disabled={!pick || busy}>Add to event</Button>
         </div>
-      ) : null}
+      )}
+
+      <Modal open={discovering} onClose={() => setDiscovering(false)} title="Find Conventions 🎪" size="lg">
+        <DiscoverEvents
+          onSelect={(chosen) => {
+            setDiscovering(false)
+            setPrefill(chosen)
+            setCreating(true)
+          }}
+        />
+      </Modal>
+
+      <Modal open={creating} onClose={() => { setCreating(false); setPrefill(undefined) }} title="New event 🎪">
+        <EventForm
+          key={prefill?.name ?? 'blank'}
+          prefill={prefill}
+          onCancel={() => { setCreating(false); setPrefill(undefined) }}
+          onSaved={async (saved) => {
+            setCreating(false)
+            setPrefill(undefined)
+            if (onEventCreated) await onEventCreated(saved)
+            else await onAssign(saved.id, null)
+          }}
+        />
+      </Modal>
     </section>
   )
 }

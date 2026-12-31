@@ -79,6 +79,7 @@ export function CosplayDetail(props: CosplayDetailProps) {
   const [fixes, setFixes] = useState(props.initialFixes)
   const [tasks, setTasks] = useState(props.initialTasks)
   const [logs, setLogs] = useState(props.initialLogs)
+  const [allEvents, setAllEvents] = useState<ConEvent[]>(props.events)
   const [assigned, setAssigned] = useState<AssignedEventLink[]>(props.assignedEventLinks)
   const [busy, setBusy] = useState(false)
   const [editingItem, setEditingItem] = useState<Item | null>(null)
@@ -117,14 +118,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
   }, [logs])
 
   const eventDeadlines = useMemo<EventDeadlineLink[]>(() => {
-    const evById = new Map(props.events.map((e) => [e.id, e]))
+    const evById = new Map(allEvents.map((e) => [e.id, e]))
     const out: EventDeadlineLink[] = []
     for (const l of assigned) {
       const ev = evById.get(l.event_id)
       if (ev) out.push({ event_id: l.event_id, start_date: ev.start_date, planned_day: l.planned_day })
     }
     return out
-  }, [assigned, props.events])
+  }, [assigned, allEvents])
 
   const fail = (what: string, err?: unknown) => toast(isMissingSchemaError(err)
     ? { title: MIGRATION_HINT, emoji: '🛠️' }
@@ -256,11 +257,23 @@ export function CosplayDetail(props: CosplayDetailProps) {
   }
 
   // ----- items -----
-  async function addItem(values: ItemFormValues) {
+  async function addItem(values: ItemFormValues, pendingFiles?: File[]) {
     const countBefore = items.length
     const position = nextPosition(items.filter((i) => i.category === values.category))
     const created = await createItem(sb, { ...values, cosplay_id: cosplay.id, position })
     setItems((prev) => [...prev, created])
+    if (pendingFiles && pendingFiles.length > 0) {
+      let pPos = 0
+      for (const file of pendingFiles.slice(0, MAX_REF_PHOTOS)) {
+        try {
+          const ph = await addItemPhoto(sb, created.id, file, pPos, pPos)
+          setItemPhotos((prev) => [...prev, ph])
+          pPos += 1
+        } catch {
+          // Non-fatal: element itself saved
+        }
+      }
+    }
     if (shouldPromptBudget(cosplay.budget, countBefore, budgetDismissed)) setBudgetOpen(true)
     toast({ title: `${created.name} added`, emoji: '🧵' })
     void afterChange()
@@ -273,6 +286,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
     const patch = moved ? { ...values, position: nextPosition(items.filter((i) => i.category === values.category)) } : values
     const saved = await updateItem(sb, editingItem.id, patch)
     setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
+    if (saved.in_wardrobe && saved.category !== 'materials') {
+      setWardrobeItems((prev) => {
+        if (prev.some((w) => w.id === saved.id)) return prev.map((w) => (w.id === saved.id ? { ...w, ...saved } : w))
+        return [{ ...saved, source_cosplay_name: cosplay.character_name, source_cosplay_series: cosplay.series, source_photo_path: photosByItem[saved.id]?.[0]?.storage_path ?? null }, ...prev]
+      })
+    } else {
+      setWardrobeItems((prev) => prev.filter((w) => w.id !== saved.id))
+    }
     setEditingItem(null)
     void afterChange()
   }
@@ -283,18 +304,23 @@ export function CosplayDetail(props: CosplayDetailProps) {
     try {
       const saved = await updateItem(sb, item.id, patch)
       setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
+      if (patch.in_wardrobe !== undefined) {
+        if (patch.in_wardrobe && saved.category !== 'materials') {
+          setWardrobeItems((prev) => {
+            if (prev.some((w) => w.id === saved.id)) return prev
+            return [{ ...saved, source_cosplay_name: cosplay.character_name, source_cosplay_series: cosplay.series, source_photo_path: photosByItem[saved.id]?.[0]?.storage_path ?? null }, ...prev]
+          })
+          toast({ title: `${item.name} saved to Wardrobe Stash ♻️`, emoji: '✨' })
+        } else {
+          setWardrobeItems((prev) => prev.filter((w) => w.id !== saved.id))
+          toast({ title: `${item.name} removed from Wardrobe Stash`, emoji: '👗' })
+        }
+      }
       if (patch.status === 'done' && item.status !== 'done') {
         void celebrate('small')
-        toast({ title: `${item.name} done! Now reusable in your wardrobe ♻️`, emoji: '⭐' })
-        setWardrobeItems((prev) => {
-          if (prev.some((w) => w.id === saved.id)) return prev
-          return [{ ...saved, source_cosplay_name: cosplay.character_name, source_cosplay_series: cosplay.series, source_photo_path: photosByItem[saved.id]?.[0]?.storage_path ?? null }, ...prev]
-        })
+        toast({ title: `${item.name} done!`, emoji: '⭐' })
         void afterChange()
       } else if (patch.status !== undefined || patch.mode !== undefined) {
-        if (patch.status && patch.status !== 'done') {
-          setWardrobeItems((prev) => prev.filter((w) => w.id !== saved.id))
-        }
         if (item.status === 'done') void afterChange()
       }
     } catch {
@@ -533,17 +559,28 @@ export function CosplayDetail(props: CosplayDetailProps) {
   }
 
   // ----- WIP progress photos -----
-  async function handleAddWipPhoto(input: { file: File; caption: string | null; taken_on: string; item_id: string | null }) {
-    try {
-      const created = await addWipPhoto(sb, {
-        cosplay_id: cosplay.id,
-        ...input,
-        position: nextPosition(wipPhotos),
-      })
-      setWipPhotos((prev) => [created, ...prev])
-      toast({ title: 'WIP photo logged!', emoji: '📷' })
-    } catch (err) {
-      fail('upload that WIP photo', err)
+  async function handleAddWipPhotos(input: { files: File[]; caption: string | null; taken_on: string; item_id: string | null }) {
+    let pos = nextPosition(wipPhotos)
+    let added = 0
+    for (const file of input.files) {
+      try {
+        const created = await addWipPhoto(sb, {
+          cosplay_id: cosplay.id,
+          file,
+          caption: input.caption,
+          taken_on: input.taken_on,
+          item_id: input.item_id,
+          position: pos++,
+        })
+        setWipPhotos((prev) => [created, ...prev])
+        added += 1
+      } catch (err) {
+        fail('upload that WIP photo', err)
+        break
+      }
+    }
+    if (added > 0) {
+      toast({ title: added === 1 ? 'WIP photo logged!' : `${added} WIP photos logged!`, emoji: '📷' })
     }
   }
 
@@ -603,6 +640,12 @@ export function CosplayDetail(props: CosplayDetailProps) {
     } catch { fail('update that event') }
   }
 
+  async function handleEventCreated(ev: ConEvent) {
+    setAllEvents((prev) => (prev.some((e) => e.id === ev.id) ? prev : [...prev, ev]))
+    await assign(ev.id, null)
+    toast({ title: `Added ${ev.name} and linked this cosplay!`, emoji: '🎪' })
+  }
+
   async function unassign(eventId: string) {
     try {
       await unassignCosplay(sb, eventId, cosplay.id)
@@ -626,6 +669,14 @@ export function CosplayDetail(props: CosplayDetailProps) {
         onCoverFile={changeCover}
         onCoverFrame={saveCoverFrame}
       />
+
+      {cosplay.status === 'planning' && (
+        <div className="sticker !transform-none flex flex-wrap items-center justify-between gap-3 border-butter bg-butter/20 px-5 py-3.5 text-sm">
+          <p>
+            <strong>💡 Idea stage (planning mode):</strong> Plan your elements, reference photos, and events here. Click <strong>Start cosplay ✂️</strong> above when you&apos;re ready to check off items, track crafting time, log WIPs, and add wear-day reminders!
+          </p>
+        </div>
+      )}
 
       <ReferencePhotos
         variant="section"
@@ -660,22 +711,31 @@ export function CosplayDetail(props: CosplayDetailProps) {
             ))}
           </div>
         </div>
-        <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Click an element’s name or photo to edit — drag the ⠿ handles to reorder within a category.</p>
-        <details className="mb-5 rounded-2xl bg-lilac/15 p-4" open={items.length === 0}>
-          <summary className="font-display cursor-pointer text-lg font-semibold">Add an element ➕</summary>
-          <div className="mt-3">
-            <AddItemForm
-              currency={currency}
-              wardrobeItems={wardrobeItems}
-              getPhotoUrl={getPhotoUrl}
-              onSubmit={addItem}
-            />
-          </div>
-        </details>
+        <p className="mb-4 text-sm text-ink/70">Everything you need to get or make. Click anywhere on an element to edit — drag the ⠿ handles to reorder or click a category name to collapse it.</p>
+        {cosplay.status === 'completed' ? (
+          <p className="mb-5 rounded-2xl bg-mint/20 px-4 py-3 text-sm text-ink/80">
+            🎉 This cosplay is marked complete! Reopen it to add new elements, or log repairs &amp; additions in <strong>Fixes &amp; upgrades</strong> below.
+          </p>
+        ) : (
+          <details className="mb-5 rounded-2xl bg-lilac/15 p-4" open={items.length === 0}>
+            <summary className="font-display cursor-pointer text-lg font-semibold">Add an element ➕</summary>
+            <div className="mt-3">
+              <AddItemForm
+                currency={currency}
+                canComplete={cosplay.status !== 'planning'}
+                wardrobeItems={wardrobeItems}
+                getPhotoUrl={getPhotoUrl}
+                onSubmit={addItem}
+              />
+            </div>
+          </details>
+        )}
         <ItemList
-          items={items} groupBy={itemGroupBy} categoryOrder={cosplay.category_order} currency={currency}
+          items={items} cosplayId={cosplay.id} groupBy={itemGroupBy} categoryOrder={cosplay.category_order} currency={currency}
+          canProgress={cosplay.status !== 'planning'}
+          canCraftTimer={cosplay.status === 'in_progress'}
           minutesByItem={minutesByItem}
-          onPatch={patchItem} onEdit={setEditingItem} onDelete={removeItem}
+          onPatch={patchItem} onEdit={setEditingItem} onDelete={removeItem} onLogTime={addLog}
           stepsByItem={stepsByItem} onAddStep={addStep} onToggleStep={toggleStep} onDeleteStep={removeStep}
           photosByItem={photosByItem} getPhotoUrl={getPhotoUrl}
           onAddPhotos={addItemPhotos} onDeletePhoto={removeItemPhoto} onReorderPhotos={reorderItemPhotosHandler}
@@ -694,28 +754,43 @@ export function CosplayDetail(props: CosplayDetailProps) {
         />
       )}
 
-      <WipTimeline
-        photos={wipPhotos}
-        items={items}
-        getUrl={getPhotoUrl}
-        onAdd={handleAddWipPhoto}
-        onDelete={handleDeleteWipPhoto}
-      />
+      {cosplay.status !== 'planning' && (
+        <WipTimeline
+          photos={wipPhotos}
+          items={items}
+          getUrl={getPhotoUrl}
+          onAdd={handleAddWipPhotos}
+          onDelete={handleDeleteWipPhoto}
+        />
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <TaskChecklist tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={removeTask} />
-        <div className="flex flex-col gap-6">
-          <TimeTracker cosplayId={cosplay.id} items={items} logs={logs} onAdd={addLog} onDelete={removeLog} />
-          <EventChips allEvents={props.events} assignedLinks={assigned} onAssign={assign} onUnassign={unassign} />
+      {cosplay.status === 'planning' ? (
+        <EventChips allEvents={allEvents} assignedLinks={assigned} onAssign={assign} onUnassign={unassign} onEventCreated={handleEventCreated} />
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <TaskChecklist tasks={tasks} onAdd={addTask} onToggle={toggleTask} onDelete={removeTask} />
+          <div className="flex flex-col gap-6">
+            <TimeTracker cosplayId={cosplay.id} items={items} logs={logs} onAdd={addLog} onDelete={removeLog} />
+            <EventChips allEvents={allEvents} assignedLinks={assigned} onAssign={assign} onUnassign={unassign} onEventCreated={handleEventCreated} />
+          </div>
         </div>
-      </div>
+      )}
 
       <CosplayPhotoshoots cosplayId={cosplay.id} shoots={props.initialPhotoshoots} getPhotoUrl={getPhotoUrl} />
 
       <BudgetPrompt open={budgetOpen} character={cosplay.character_name} currency={currency} onSave={saveBudget} onDismiss={dismissBudget} />
 
       <Modal open={!!editingItem} onClose={() => setEditingItem(null)} title="Edit element">
-        {editingItem && <AddItemForm key={editingItem.id} currency={currency} initial={editingItem} onSubmit={saveItemEdit} onCancel={() => setEditingItem(null)} />}
+        {editingItem && (
+          <AddItemForm
+            key={editingItem.id}
+            currency={currency}
+            initial={editingItem}
+            loggedMinutes={minutesByItem[editingItem.id] ?? 0}
+            onSubmit={saveItemEdit}
+            onCancel={() => setEditingItem(null)}
+          />
+        )}
       </Modal>
 
       <Modal open={shareOpen} onClose={() => setShareOpen(false)} title="Share cosplay 🔗">

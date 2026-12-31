@@ -10,6 +10,8 @@ export type CosplayInput = {
   budget: number | null
   deadline: string | null
   color: string | null
+  status?: Cosplay['status']
+  started_at?: string | null
 }
 
 export type CosplayPatch = Partial<

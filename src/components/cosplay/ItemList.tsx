@@ -66,8 +66,10 @@ export function ItemList({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
   const [drag, setDrag] = useState<{ id: string; kind: 'item' | 'category' } | null>(null)
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const dragRef = useRef<typeof drag>(null)
   const setDragState = (d: typeof drag) => { dragRef.current = d; setDrag(d) }
+  const toggleGroup = (key: string) => setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }))
 
   const present = useMemo(() => [...new Set(items.map((i) => i.category))], [items])
   const cats = orderCategories(categoryOrder, present)
@@ -83,25 +85,34 @@ export function ItemList({
           const groupItems = items.filter((i) => i.mode === key)
           if (groupItems.length === 0) return null
           const done = groupItems.filter((i) => i.status === 'done').length
+          const isCollapsed = Boolean(collapsed[`mode:${key}`])
           return (
             <section key={key} aria-label={label} className="rounded-2xl">
-              <h3 className="font-display mb-2 flex items-center gap-2 text-lg font-semibold">
+              <button
+                type="button"
+                aria-expanded={!isCollapsed}
+                onClick={() => toggleGroup(`mode:${key}`)}
+                className="font-display mb-2 flex items-center gap-2 text-lg font-semibold hover:opacity-80"
+              >
+                <span aria-hidden="true" className={`inline-block text-sm transition-transform ${isCollapsed ? '-rotate-90' : ''}`}>▾</span>
                 {label}
                 <span className="rounded-full bg-lilac/25 px-2 py-0.5 text-xs">{done}/{groupItems.length}</span>
-              </h3>
-              <ul className="flex flex-col gap-2">
-                {groupItems.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    sortable={false}
-                    loggedMinutes={minutesByItem?.[item.id] ?? 0}
-                    steps={stepsByItem[item.id] ?? NO_STEPS}
-                    photos={photosByItem[item.id] ?? NO_PHOTOS}
-                    {...row}
-                  />
-                ))}
-              </ul>
+              </button>
+              {!isCollapsed && (
+                <ul className="flex flex-col gap-2">
+                  {groupItems.map((item) => (
+                    <ItemRow
+                      key={item.id}
+                      item={item}
+                      sortable={false}
+                      loggedMinutes={minutesByItem?.[item.id] ?? 0}
+                      steps={stepsByItem[item.id] ?? NO_STEPS}
+                      photos={photosByItem[item.id] ?? NO_PHOTOS}
+                      {...row}
+                    />
+                  ))}
+                </ul>
+              )}
             </section>
           )
         })}
@@ -153,23 +164,32 @@ export function ItemList({
           {cats.map((c) => {
             const groupItems = itemsIn(items, c)
             const done = groupItems.filter((i) => i.status === 'done').length
+            const isCollapsed = Boolean(collapsed[c])
             return (
-              <CategoryGroup key={c} category={c} count={`${done}/${groupItems.length}`}>
-                <SortableContext items={groupItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-                  <ul className="flex min-h-12 flex-col gap-2">
-                    {groupItems.map((item) => (
-                      <ItemRow
-                        key={item.id}
-                        item={item}
-                        sortable
-                        loggedMinutes={minutesByItem?.[item.id] ?? 0}
-                        steps={stepsByItem[item.id] ?? NO_STEPS}
-                        photos={photosByItem[item.id] ?? NO_PHOTOS}
-                        {...row}
-                      />
-                    ))}
-                  </ul>
-                </SortableContext>
+              <CategoryGroup
+                key={c}
+                category={c}
+                count={`${done}/${groupItems.length}`}
+                collapsed={isCollapsed}
+                onToggle={() => toggleGroup(c)}
+              >
+                {!isCollapsed && (
+                  <SortableContext items={groupItems.map((i) => i.id)} strategy={verticalListSortingStrategy}>
+                    <ul className="flex min-h-12 flex-col gap-2">
+                      {groupItems.map((item) => (
+                        <ItemRow
+                          key={item.id}
+                          item={item}
+                          sortable
+                          loggedMinutes={minutesByItem?.[item.id] ?? 0}
+                          steps={stepsByItem[item.id] ?? NO_STEPS}
+                          photos={photosByItem[item.id] ?? NO_PHOTOS}
+                          {...row}
+                        />
+                      ))}
+                    </ul>
+                  </SortableContext>
+                )}
               </CategoryGroup>
             )
           })}
@@ -190,7 +210,19 @@ export function ItemList({
   )
 }
 
-function CategoryGroup({ category, count, children }: { category: ItemCategory; count: string; children: ReactNode }) {
+function CategoryGroup({
+  category,
+  count,
+  collapsed,
+  onToggle,
+  children,
+}: {
+  category: ItemCategory
+  count: string
+  collapsed: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
   const meta = catMeta(category)
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id: categoryDragId(category), data: { type: 'category' },
@@ -201,7 +233,7 @@ function CategoryGroup({ category, count, children }: { category: ItemCategory; 
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={`rounded-2xl ${isDragging ? 'opacity-40' : ''}`}
     >
-      <h3 className="font-display mb-2 flex items-center gap-2 text-lg font-semibold">
+      <div className="mb-2 flex items-center gap-1">
         <button
           type="button" ref={setActivatorNodeRef} {...attributes} {...listeners}
           aria-label={`Reorder ${meta.label} category`}
@@ -209,9 +241,17 @@ function CategoryGroup({ category, count, children }: { category: ItemCategory; 
         >
           <GripVertical size={18} aria-hidden />
         </button>
-        {meta.label}
-        <span className="rounded-full bg-lilac/25 px-2 py-0.5 text-xs">{count}</span>
-      </h3>
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+          className="font-display flex flex-1 items-center gap-2 rounded-xl px-1.5 py-0.5 text-left text-lg font-semibold hover:bg-lilac/15"
+        >
+          <span aria-hidden="true" className={`inline-block text-sm transition-transform ${collapsed ? '-rotate-90' : ''}`}>▾</span>
+          {meta.label}
+          <span className="rounded-full bg-lilac/25 px-2 py-0.5 text-xs">{count}</span>
+        </button>
+      </div>
       {children}
     </section>
   )
