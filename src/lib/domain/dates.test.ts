@@ -22,14 +22,17 @@ describe('deadlineLabel', () => {
 })
 
 describe('elapsedLabel', () => {
-  it('counts days/hours elapsed since start while in progress', () => {
-    expect(elapsedLabel('2026-12-16', null, 'in_progress', now)).toBe('15h elapsed')
-    expect(elapsedLabel('2026-12-16', null, 'in_progress', new Date(2026, 11, 16, 0, 20))).toBe('Started today')
-    expect(elapsedLabel('2026-11-24', null, 'in_progress', now)).toBe('22d 15h elapsed')
+  it('splits active elapsed time into years, months, and days', () => {
+    expect(elapsedLabel('2026-12-16', null, 'in_progress', now)).toBe('Started today')
+    expect(elapsedLabel('2026-11-24', null, 'in_progress', now)).toBe('22d elapsed')
+    expect(elapsedLabel('2026-10-10', null, 'in_progress', now)).toBe('2mo 6d elapsed')
+    expect(elapsedLabel('2025-09-12', null, 'in_progress', now)).toBe('1y 3mo 4d elapsed')
   })
-  it('reports total days when completed', () => {
+  it('reports total duration in years, months, and days when completed', () => {
     expect(elapsedLabel('2026-12-01', '2026-12-01', 'completed', now)).toBe('Took 1 day')
-    expect(elapsedLabel('2026-11-01', '2026-12-11', 'completed', now)).toBe('Took 41 days')
+    expect(elapsedLabel('2026-12-01', '2026-12-05', 'completed', now)).toBe('Took 5 days')
+    expect(elapsedLabel('2026-11-01', '2026-12-11', 'completed', now)).toBe('Took 1mo 10d')
+    expect(elapsedLabel('2025-10-01', '2026-12-11', 'completed', now)).toBe('Took 1y 2mo 10d')
   })
   it('is null when not started', () => {
     expect(elapsedLabel(null, null, 'planning', now)).toBeNull()

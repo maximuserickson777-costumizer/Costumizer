@@ -731,9 +731,11 @@ export function ShoppingWardrobeHub({
                           </span>
                         )}
                         <div className="min-w-0">
-                          <p className="truncate font-display text-sm font-semibold">{c.character_name}</p>
+                          <p className="truncate font-display text-sm font-semibold">
+                            {[c.character_name, c.variant].filter(Boolean).join(' · ')}
+                          </p>
                           <p className="truncate text-xs text-ink/65">
-                            {[c.series, c.variant].filter(Boolean).join(' · ') || 'Cosplay'}
+                            {c.series || 'Cosplay'}
                           </p>
                         </div>
                       </div>

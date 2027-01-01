@@ -55,8 +55,8 @@ export default async function SharedEventPage({ params }: { params: Promise<{ to
                     )}
                   </div>
                   <div className="flex flex-1 flex-col gap-1 p-4">
-                    <h3 className="font-display text-lg font-semibold">{c.character_name}</h3>
-                    <p className="text-xs text-ink/70">{[c.series, c.variant].filter(Boolean).join(' · ') || 'Cosplay'}</p>
+                    <h3 className="font-display text-lg font-semibold">{[c.character_name, c.variant].filter(Boolean).join(' · ')}</h3>
+                    <p className="text-xs text-ink/70">{c.series || 'Cosplay'}</p>
                   </div>
                 </article>
               )

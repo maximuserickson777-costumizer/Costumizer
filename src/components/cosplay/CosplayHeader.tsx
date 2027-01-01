@@ -200,11 +200,13 @@ export function CosplayHeader(p: CosplayHeaderProps) {
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display break-words text-3xl font-bold">{c.character_name}</h1>
+              <h1 className="font-display break-words text-3xl font-bold">
+                {[c.character_name, c.variant].filter(Boolean).join(' · ')}
+              </h1>
               <span className={`rounded-full px-3 py-1 text-xs font-bold ${STATUS_STYLES[c.status]}`}>{STATUS_LABELS[c.status]}</span>
               {c.is_archived && <span className="rounded-full bg-ink/10 px-3 py-1 text-xs font-bold">📦 Archived</span>}
             </div>
-            <p className="text-ink/70">{[c.series, c.variant].filter(Boolean).join(' · ') || 'No series yet'}</p>
+            <p className="text-ink/70">{c.series || 'No series yet'}</p>
             {(c.started_at || c.finished_at || elapsed) && (
               <p className="text-xs text-ink/65">
                 {c.started_at && <>Started {c.started_at}</>}

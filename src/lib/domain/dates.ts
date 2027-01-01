@@ -82,9 +82,41 @@ export function isDeadlineUrgent(
 }
 
 /**
- * Time elapsed since `started_at`:
- * - While active: "15d 8h elapsed" / "8h elapsed" / "Started today"
- * - When completed with finished_at: "Took N days"
+ * Calendar difference (years, months, days) from ISO date `from` to `to`.
+ */
+function calendarDiff(from: string, to: string): { years: number; months: number; days: number } {
+  const [y1, m1, d1] = parseIsoParts(from)
+  const [y2, m2, d2] = parseIsoParts(to)
+  if (y2 < y1 || (y2 === y1 && (m2 < m1 || (m2 === m1 && d2 < d1)))) {
+    return { years: 0, months: 0, days: 0 }
+  }
+  let years = y2 - y1
+  let months = m2 - m1
+  let days = d2 - d1
+  if (days < 0) {
+    const daysInPrevMonth = new Date(y2, m2 - 1, 0).getDate()
+    days += daysInPrevMonth
+    months -= 1
+  }
+  if (months < 0) {
+    months += 12
+    years -= 1
+  }
+  return { years, months, days }
+}
+
+function formatYmd({ years, months, days }: { years: number; months: number; days: number }): string {
+  const parts: string[] = []
+  if (years > 0) parts.push(`${years}y`)
+  if (months > 0) parts.push(`${months}mo`)
+  if (days > 0) parts.push(`${days}d`)
+  return parts.join(' ')
+}
+
+/**
+ * Time elapsed since `started_at`, split into years, months, and days:
+ * - While active: "Started today" / "22d elapsed" / "2mo 6d elapsed" / "1y 3mo 4d elapsed"
+ * - When completed with finished_at: "Took 1 day" / "Took 1mo 10d" / "Took 1y 2mo 4d"
  */
 export function elapsedLabel(
   started_at: string | null,
@@ -94,22 +126,16 @@ export function elapsedLabel(
 ): string | null {
   if (!started_at) return null
   if (status === 'completed' && finished_at) {
-    return `Took ${plural(Math.max(1, daysBetween(started_at, finished_at) + 1), 'day')}`
+    const diff = calendarDiff(started_at, finished_at)
+    if (diff.years === 0 && diff.months === 0) {
+      return `Took ${plural(Math.max(1, diff.days + 1), 'day')}`
+    }
+    return `Took ${formatYmd(diff)}`
   }
   if (status === 'completed') return null
-  const [y, m, day] = parseIsoParts(started_at)
-  const startMs = new Date(y, m - 1, day, 0, 0, 0, 0).getTime()
-  const diffMs = Math.max(0, now.getTime() - startMs)
-  const days = Math.floor(diffMs / DAY_MS)
-  const hours = Math.floor((diffMs % DAY_MS) / HOUR_MS)
-  if (days === 0 && hours === 0) return 'Started today'
-  return `${formatDaysHours(diffMs)} elapsed`
-}
-
-function daysBetween(from: string, to: string): number {
-  const [y, m, d] = parseIsoParts(from)
-  const [y2, m2, d2] = parseIsoParts(to)
-  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y, m - 1, d)) / DAY_MS)
+  const diff = calendarDiff(started_at, todayLocal(now))
+  if (diff.years === 0 && diff.months === 0 && diff.days === 0) return 'Started today'
+  return `${formatYmd(diff)} elapsed`
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/

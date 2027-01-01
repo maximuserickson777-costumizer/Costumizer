@@ -40,8 +40,8 @@ export default async function SharedCosplayPage({ params }: { params: Promise<{ 
           </div>
           <div className="flex flex-1 flex-col gap-2">
             {data.owner_name && <p className="text-xs font-bold uppercase tracking-wide text-ink/60">Build by {data.owner_name}</p>}
-            <h1 className="font-display text-3xl font-bold">{data.character_name}</h1>
-            <p className="text-ink/70">{[data.series, data.variant].filter(Boolean).join(' · ')}</p>
+            <h1 className="font-display text-3xl font-bold">{[data.character_name, data.variant].filter(Boolean).join(' · ')}</h1>
+            <p className="text-ink/70">{data.series || ''}</p>
             <div className="mt-2 flex flex-wrap gap-2 text-xs font-bold">
               <span className="rounded-full bg-mint/60 px-3 py-1">{pct}% done ({doneCount}/{data.items.length})</span>
               {data.minutes_logged > 0 && <span className="rounded-full bg-lilac/30 px-3 py-1">⏱️ {formatMinutes(data.minutes_logged)}</span>}

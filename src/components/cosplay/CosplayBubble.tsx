@@ -22,7 +22,8 @@ export function CosplayBubble({
   const pct = Math.round(progressPercent(cosplay.items, cosplay.status))
   const metric = cardSortMetric(cosplay, sortKey, currency)
   const dl = deadlineLabel(effectiveDeadline(cosplay.deadline, cosplay.event_deadlines), cosplay.status)
-  const label = `${cosplay.character_name}${cosplay.series ? ` (${cosplay.series})` : ''} · ${metric.short}${dl && sortKey !== 'deadline' ? ` · ${dl}` : ''}`
+  const displayName = [cosplay.character_name, cosplay.variant].filter(Boolean).join(' · ')
+  const label = `${displayName}${cosplay.series ? ` (${cosplay.series})` : ''} · ${metric.short}${dl && sortKey !== 'deadline' ? ` · ${dl}` : ''}`
   const isLg = size === 'lg'
 
   return (
@@ -56,7 +57,7 @@ export function CosplayBubble({
         {isLg && (
           <span className="w-full text-center">
             <span className="font-display block truncate text-base font-semibold group-hover:underline">
-              {cosplay.character_name}
+              {displayName}
             </span>
             <span className={`block truncate text-xs font-semibold ${metric.urgent ? 'text-red-600' : 'text-ink/65'}`}>
               {metric.short}

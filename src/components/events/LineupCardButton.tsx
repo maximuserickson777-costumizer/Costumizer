@@ -427,9 +427,10 @@ export function LineupCardButton({
         const textY = imgY + imgH + 40
         ctx.fillStyle = t.ink
         ctx.font = '800 30px ui-rounded, system-ui, sans-serif'
-        ctx.fillText(truncateText(ctx, c.character_name, cardW - 36), x + 20, textY)
+        const cardTitle = [c.character_name, c.variant].filter(Boolean).join(' · ')
+        ctx.fillText(truncateText(ctx, cardTitle, cardW - 36), x + 20, textY)
 
-        const subline = [c.series, c.variant].filter(Boolean).join(' · ') || (mode === 'after' ? `Worn at ${event.name}` : event.name)
+        const subline = c.series || (mode === 'after' ? `Worn at ${event.name}` : event.name)
         ctx.fillStyle = t.muted
         ctx.font = '600 21px ui-sans-serif, system-ui, sans-serif'
         ctx.fillText(truncateText(ctx, subline, cardW - 36), x + 20, textY + 32)

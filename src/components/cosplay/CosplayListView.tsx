@@ -41,7 +41,8 @@ export function CosplayListView({
         const elapsed = elapsedLabel(c.started_at, c.finished_at, c.status)
         const mins = minutesSpent(c.time_logs)
         const spentAmt = spent(c.items)
-        const subtitle = [c.series, c.variant].filter(Boolean).join(' · ')
+        const title = [c.character_name, c.variant].filter(Boolean).join(' · ')
+        const subtitle = c.series ?? ''
 
         return (
           <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 transition hover:bg-lilac/10">
@@ -59,7 +60,7 @@ export function CosplayListView({
                   href={`/cosplays/${c.id}`}
                   className="font-display truncate text-lg font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ink"
                 >
-                  {c.character_name}
+                  {title}
                 </Link>
                 <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${c.is_archived ? 'bg-ink/10' : STATUS_STYLES[c.status]}`}>
                   {c.is_archived ? '📦 Archived' : STATUS_LABELS[c.status]}

@@ -60,8 +60,8 @@ export default async function BuildBookPage({ params }: { params: Promise<{ id: 
           </div>
           <div className="flex flex-1 flex-col gap-2">
             <p className="text-xs font-bold uppercase tracking-widest text-ink/60">Craftsmanship Build Book · Costumizer</p>
-            <h1 className="font-display text-4xl font-bold">{cosplay.character_name}</h1>
-            <p className="text-lg text-ink/75">{[cosplay.series, cosplay.variant].filter(Boolean).join(' · ') || 'Original / Unlisted Series'}</p>
+            <h1 className="font-display text-4xl font-bold">{[cosplay.character_name, cosplay.variant].filter(Boolean).join(' · ')}</h1>
+            <p className="text-lg text-ink/75">{cosplay.series || 'Original / Unlisted Series'}</p>
             {profile.display_name && <p className="text-sm font-semibold">Crafted by {profile.display_name}</p>}
             <dl className="mt-2 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
               <div className="rounded-2xl bg-lilac/15 p-2.5">

@@ -34,7 +34,7 @@ describe('cardSortMetric', () => {
 
   it('shows deadline with days/hours and elapsed time for started', () => {
     expect(cardSortMetric(base, 'deadline', 'USD', now)).toMatchObject({ value: '3d 8h left', urgent: true })
-    expect(cardSortMetric(base, 'started', 'USD', now)).toMatchObject({ value: '6d 15h elapsed', label: 'time elapsed' })
+    expect(cardSortMetric(base, 'started', 'USD', now)).toMatchObject({ value: '6d elapsed', label: 'time elapsed' })
     expect(cardSortMetric({ ...base, started_at: null }, 'started', 'USD', now)).toMatchObject({ value: 'Not started' })
   })
 

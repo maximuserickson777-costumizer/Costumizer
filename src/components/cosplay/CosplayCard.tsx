@@ -63,11 +63,11 @@ export function CosplayCard({
         <div className="min-w-0">
           <h3 className="font-display truncate text-lg font-semibold">
             <Link href={`/cosplays/${cosplay.id}`} className="after:absolute after:inset-0 after:z-0 after:content-[''] focus-visible:outline-2 focus-visible:outline-ink">
-              {cosplay.character_name}
+              {[cosplay.character_name, cosplay.variant].filter(Boolean).join(' · ')}
             </Link>
           </h3>
           <p className="truncate text-xs text-ink/70">
-            {[cosplay.series, cosplay.variant].filter(Boolean).join(' · ') || 'No series yet'}
+            {cosplay.series || 'No series yet'}
           </p>
         </div>
 
